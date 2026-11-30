@@ -71,7 +71,7 @@ def selfplay_game(job):
             full = rng.random() < a["full_prob"]
             ag.mcts.sims = a["sims"] if full else a["fast_sims"]
             act = ag.act(obs, env.state, p, add_noise=full or decisions < a["temp_decisions"])
-            records.append((obs, ag.last_pi if full else None, p, opponent_targets(env.state, p)))
+            records.append((obs, ag.last_pi if full else None, p, opponent_targets(env.state, p), ag.last_root_value))
             decisions += 1
         else:
             act = agents[p].act(obs, env.state, p)
@@ -81,7 +81,17 @@ def selfplay_game(job):
             break
     z = outcome_vector(env.state)
     sc = score_vector(env.state)
-    samples = [(o, pi, ego(z, p, n), opp, ego(sc, p, n, empty=-1.0)) for o, pi, p, opp in records]
+    lam = a["value_q_mix"]
+
+    def value_target(p, q):
+        # mix the (noisy, luck-heavy) final outcome with the search's estimate at that position
+        if q is None or lam <= 0:
+            return ego(z, p, n)
+        qa = np.zeros_like(z)
+        qa[:n] = q[:n]
+        return ego((1 - lam) * z + lam * qa, p, n)
+
+    samples = [(o, pi, value_target(p, q), opp, ego(sc, p, n, empty=-1.0)) for o, pi, p, opp, q in records]
     s = env.state
     summary = {"seed": seed, "actions": actions, "kinds": kinds, "winner": int(s.winner),
                "winner_kind": kinds[s.winner] if s.winner >= 0 else "none", "turns": int(s.turn)}
@@ -109,6 +119,8 @@ def main(argv=None):
     ap.add_argument("--full-prob", type=float, default=0.25,
                     help="fraction of decisions searched with --sims and used as policy targets (1 = all)")
     ap.add_argument("--fast-sims", type=int, default=32, help="simulations of the other decisions")
+    ap.add_argument("--value-q-mix", type=float, default=0.5,
+                    help="value target = (1-x) * final outcome + x * search value at the root (0 = outcome only)")
     ap.add_argument("--score-coef", type=float, default=1.0, help="weight of the auxiliary card-fraction loss")
     ap.add_argument("--history", type=int, default=2, help="opponents' last moves given to the network (trail planes)")
     ap.add_argument("--belief-coef", type=float, default=0.5, help="weight of the opponent-model loss")
@@ -162,7 +174,7 @@ def main(argv=None):
     rng = np.random.default_rng(args.seed)
     t0, best = time.time(), -1.0
     a = {k: getattr(args, k) for k in ("sims", "greedy_prob", "temp_decisions", "max_turns", "c_puct", "belief_eps",
-                                    "full_prob", "fast_sims", "root", "gumbel_k")}
+                                    "full_prob", "fast_sims", "root", "gumbel_k", "value_q_mix")}
     a["device"] = args.device
     try:
         for it in range(1, args.iterations + 1):

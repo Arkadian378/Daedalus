@@ -278,6 +278,7 @@ class MCTSAgent:
         self.reuse_tree = reuse_tree
         self.name = f"mcts{sims}"
         self.last_pi = None
+        self.last_root_value = None  # root value vector (absolute seats) of the last search, None if no search
         self._kept = None  # (state key, subtree) kept from the insertion just chosen
 
     @staticmethod
@@ -287,12 +288,16 @@ class MCTSAgent:
     def act(self, obs, state: GameState, player: int | None = None, add_noise: bool = False) -> int:
         legal = np.flatnonzero(obs["action_mask"])
         kept, self._kept = self._kept, None
+        self.last_root_value = None
         root = kept[1] if kept is not None and kept[0] == self._key(state) else None
         if len(legal) == 1:
             self.last_pi = np.eye(NUM_ACTIONS, dtype=np.float32)[legal[0]]
             return int(legal[0])
         pi = self.mcts.search(state, add_noise=add_noise, root=root)
         self.last_pi = pi
+        r = self.mcts.root
+        if r is not None and r.N > 0 and r.W is not None:
+            self.last_root_value = (r.W / r.N).astype(np.float32)
         if self.mcts.root_mode == "gumbel":  # exploration comes from the Gumbel noise, not from a temperature
             a = self.mcts.chosen
         elif self.temperature > 0:
