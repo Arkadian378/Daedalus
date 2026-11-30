@@ -23,6 +23,12 @@
   on them) becomes the root of the following move decision.
 * **PUCT** selection with the network policy as prior, Dirichlet noise at the
   root for self-play exploration, and visit-count based action selection.
+* **Gumbel root** (``root="gumbel"``, Danihelka et al. 2022, "Policy
+  improvement by planning with Gumbel"): at the root, sample k actions
+  without replacement with the Gumbel-top-k trick, split the simulations
+  among them with sequential halving, play the survivor, and train on the
+  improved policy softmax(logits + sigma(completed Q)) instead of the visit
+  counts. Below the root the search is unchanged (PUCT).
 """
 from __future__ import annotations
 
@@ -37,7 +43,7 @@ from train.data import outcome_vector
 
 
 class Node:
-    __slots__ = ("player", "prior", "children", "N", "W", "N0")
+    __slots__ = ("player", "prior", "children", "N", "W", "N0", "v0")
 
     def __init__(self, prior: float = 0.0):
         self.player = -1           # seat to act at this node (set on expansion)
@@ -46,6 +52,7 @@ class Node:
         self.N = 0
         self.N0 = 0                # visits given at creation (batched expansion), not real search visits
         self.W: np.ndarray | None = None  # value sums, absolute seat order
+        self.v0: np.ndarray | None = None  # network value when expanded
 
     def q(self, player: int) -> float:
         return float(self.W[player] / self.N)
@@ -55,7 +62,8 @@ class MCTS:
     def __init__(self, net, obs_config: ObservationConfig = ObservationConfig(), sims: int = 200,
                  c_puct: float = 1.5, dirichlet_alpha: float = 0.3, noise_frac: float = 0.25,
                  max_turns: int = 400, device="cpu", seed: int | None = None, determinize: bool = True,
-                 expand_shifts: bool = True, belief: bool = True, belief_eps: float = 0.1):
+                 expand_shifts: bool = True, belief: bool = True, belief_eps: float = 0.1,
+                 root: str = "puct", gumbel_k: int = 16, c_visit: float = 50.0, c_scale: float = 1.0):
         self.net, self.cfg, self.sims = net, obs_config, sims
         self.c_puct, self.alpha, self.noise_frac = c_puct, dirichlet_alpha, noise_frac
         self.max_turns, self.device = max_turns, device
@@ -64,6 +72,10 @@ class MCTS:
         self.expand_shifts = expand_shifts
         self.belief = belief and getattr(net, "belief_trained", False)
         self.belief_eps = belief_eps
+        if root not in ("puct", "gumbel"):
+            raise ValueError("root must be 'puct' or 'gumbel'")
+        self.root_mode, self.gumbel_k, self.c_visit, self.c_scale = root, gumbel_k, c_visit, c_scale
+        self.chosen = None  # action picked by the last Gumbel search
 
     # ------------------------------------------------------------ network
     def evaluate(self, s: GameState):
@@ -116,7 +128,7 @@ class MCTS:
         observer = state.current
         if root is None or root.children is None or root.player != observer:
             root = Node()
-        elif add_noise:
+        elif add_noise and self.root_mode == "puct":
             legal = list(root.children)
             noise = self.rng.dirichlet([self.alpha] * len(legal))
             for a, eta in zip(legal, noise):
@@ -127,23 +139,11 @@ class MCTS:
         base.history = []
         beliefs = self.opponent_beliefs(base, observer) if self.determinize and self.belief else None
         self.last_beliefs = beliefs
-        for sim in range(self.sims):
-            s = base.determinize(observer, self.rng, beliefs) if self.determinize else base.clone()
-            node, path = root, [root]
-            while node.children is not None and not s.done and s.turn < self.max_turns:
-                a, node = self._select(node)
-                s.step(a)
-                path.append(node)
-            if s.done or s.turn >= self.max_turns:
-                value = outcome_vector(s)[: s.num_players]
-            else:
-                mask, prior, value = self.evaluate(s)
-                self._expand(node, s, mask, prior, noise=node is root and add_noise)
-                if self.expand_shifts and s.phase == 0:
-                    value = self._expand_shift_children(node, s)
-            for n in path:
-                n.N += 1
-                n.W = value.astype(np.float64) if n.W is None else n.W + value
+        self._base, self._observer, self._beliefs = base, observer, beliefs
+        if self.root_mode == "gumbel":
+            return self._gumbel_search(root, add_noise)
+        for _ in range(self.sims):
+            self._simulate(root, add_noise=add_noise)
         if root.children is None:  # zero simulations: expand once
             mask, prior, _ = self.evaluate(base)
             self._expand(root, base, mask, prior)
@@ -154,6 +154,86 @@ class MCTS:
             for a, child in root.children.items():
                 visits[a] = child.N
         return visits / max(visits.sum(), 1)
+
+    def _simulate(self, root: Node, add_noise: bool = False, first: int | None = None) -> None:
+        """One simulation from the root; ``first`` forces the root action."""
+        base, observer = self._base, self._observer
+        s = base.determinize(observer, self.rng, self._beliefs) if self.determinize else base.clone()
+        node, path = root, [root]
+        while node.children is not None and not s.done and s.turn < self.max_turns:
+            if node is root and first is not None:
+                a, node = first, root.children[first]
+            else:
+                a, node = self._select(node)
+            s.step(a)
+            path.append(node)
+        if s.done or s.turn >= self.max_turns:
+            value = outcome_vector(s)[: s.num_players]
+        else:
+            mask, prior, value = self.evaluate(s)
+            node.v0 = value
+            self._expand(node, s, mask, prior, noise=node is root and add_noise and self.root_mode == "puct")
+            if self.expand_shifts and s.phase == 0:
+                value = self._expand_shift_children(node, s)
+        for n in path:
+            n.N += 1
+            n.W = value.astype(np.float64) if n.W is None else n.W + value
+
+    # ------------------------------------------------------- Gumbel root
+    def _completed_q(self, root: Node):
+        """Q of every root action for the player to act, normalised to [0,1];
+        unvisited actions get the mixed value estimate (Danihelka et al., App. D)."""
+        me = root.player
+        acts = list(root.children)
+        prior = np.array([root.children[a].prior for a in acts])
+        n = np.array([root.children[a].N for a in acts], float)
+        q = np.array([root.children[a].q(me) if root.children[a].N else 0.0 for a in acts])
+        seen = n > 0
+        v0 = float(root.v0[me]) if root.v0 is not None else (root.q(me) if root.N else 0.0)
+        if seen.any():
+            v_mix = (v0 + n.sum() * (prior[seen] * q[seen]).sum() / max(prior[seen].sum(), 1e-8)) / (1 + n.sum())
+        else:
+            v_mix = v0
+        q = np.where(seen, q, v_mix)
+        lo, hi = q.min(), q.max()
+        qn = (q - lo) / (hi - lo) if hi > lo else np.full_like(q, 0.5)
+        return acts, prior, n, qn
+
+    def _sigma(self, qn, n):
+        return (self.c_visit + n.max()) * self.c_scale * qn
+
+    def _gumbel_search(self, root: Node, add_noise: bool) -> np.ndarray:
+        if root.children is None:
+            self._simulate(root)  # expands the root (and every insertion, in the shift phase)
+        acts = list(root.children)
+        logits = np.log(np.maximum([root.children[a].prior for a in acts], 1e-12))
+        g = self.rng.gumbel(size=len(acts)) if add_noise else np.zeros(len(acts))
+        k = min(self.gumbel_k, len(acts))
+        cand = list(np.argsort(-(g + logits))[:k])
+        budget = max(self.sims - 1, 0)
+        phases = max(1, int(np.ceil(np.log2(k)))) if k > 1 else 1
+        for ph in range(phases):
+            if budget <= 0 or len(cand) == 1:
+                break
+            per = max(1, (self.sims // phases) // len(cand))
+            for i in cand:
+                for _ in range(per):
+                    if budget <= 0:
+                        break
+                    self._simulate(root, first=acts[i])
+                    budget -= 1
+            _, _, n, qn = self._completed_q(root)
+            score = g + logits + self._sigma(qn, n)
+            cand = sorted(cand, key=lambda i: -score[i])[: max(1, len(cand) // 2)]
+        _, _, n, qn = self._completed_q(root)
+        score = g + logits + self._sigma(qn, n)
+        best = max(cand, key=lambda i: score[i])
+        self.chosen = int(acts[best])
+        improved = logits + self._sigma(qn, n)
+        improved = np.exp(improved - improved.max())
+        pi = np.zeros(NUM_ACTIONS, np.float32)
+        pi[acts] = improved / improved.sum()
+        return pi
 
     def _expand_shift_children(self, node: Node, s: GameState) -> np.ndarray:
         """Simulate every insertion, evaluate all of them in one batch, and
@@ -171,6 +251,7 @@ class MCTS:
             self._expand(child, s2, mask, prior)
             child.N = child.N0 = 1
             child.W = v.astype(np.float64)
+            child.v0 = v
             if best is None or v[s.current] > best[s.current]:
                 best = v
         return best
@@ -212,7 +293,9 @@ class MCTSAgent:
             return int(legal[0])
         pi = self.mcts.search(state, add_noise=add_noise, root=root)
         self.last_pi = pi
-        if self.temperature > 0:
+        if self.mcts.root_mode == "gumbel":  # exploration comes from the Gumbel noise, not from a temperature
+            a = self.mcts.chosen
+        elif self.temperature > 0:
             p = pi ** (1 / self.temperature)
             a = int(self.mcts.rng.choice(NUM_ACTIONS, p=p / p.sum()))
         else:
@@ -231,8 +314,8 @@ class NetAgent:
     """Raw policy network (no search): argmax or sampling."""
 
     def __init__(self, net, sample: bool = False, seed=None, obs_config: ObservationConfig | None = None,
-                 max_turns: int = 400):
-        self.net, self.sample, self.name = net, sample, "net"
+                 max_turns: int = 400, device="cpu"):
+        self.net, self.sample, self.name, self.device = net, sample, "net", device
         self.rng = np.random.default_rng(seed)
         self.cfg, self.max_turns = obs_config, max_turns
 
@@ -240,8 +323,9 @@ class NetAgent:
     def act(self, obs, state=None, player=None) -> int:
         if self.cfg is not None and state is not None:  # encode with the network's own observation settings
             obs = encode(state, state.current if player is None else player, self.cfg, self.max_turns)
-        t = lambda k, dt: torch.as_tensor(obs[k][None], dtype=dt)
+        t = lambda k, dt: torch.as_tensor(obs[k][None], dtype=dt, device=self.device)
         logits, _ = self.net(t("planes", torch.float32), t("vector", torch.float32), t("action_mask", torch.bool))
+        logits = logits.cpu()
         if self.sample:
             p = torch.softmax(logits[0], 0).numpy()
             return int(self.rng.choice(NUM_ACTIONS, p=p / p.sum()))

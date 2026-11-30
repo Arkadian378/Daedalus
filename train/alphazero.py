@@ -48,7 +48,7 @@ def selfplay_game(job):
     from train.mcts import MCTSAgent
     seed, ckpt, version, a = job
     if _W["version"] != version:
-        _W["net"], _W["args"] = load_checkpoint(ckpt)
+        _W["net"], _W["args"] = load_checkpoint(ckpt, a["device"])
         _W["version"] = version
     rng = np.random.default_rng(seed)
     cfg = obs_config_from_args(_W["args"])
@@ -59,7 +59,8 @@ def selfplay_game(job):
     if "mcts" not in kinds:
         kinds[int(rng.integers(n))] = "mcts"
     agents = [MCTSAgent(_W["net"], sims=a["sims"], obs_config=cfg, max_turns=a["max_turns"], seed=seed + p,
-                        c_puct=a["c_puct"], belief_eps=a["belief_eps"], root=a["root"], gumbel_k=a["gumbel_k"])
+                        c_puct=a["c_puct"], belief_eps=a["belief_eps"], root=a["root"], gumbel_k=a["gumbel_k"],
+                        device=a["device"])
               if k == "mcts" else GreedyAgent(seed + p) for p, k in enumerate(kinds)]
     records, actions, decisions = [], [], 0
     while True:
@@ -132,7 +133,8 @@ def main(argv=None):
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--out", default="runs/alphazero")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu",
+                    help="device for training AND for the self-play / evaluation workers' networks")
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -161,6 +163,7 @@ def main(argv=None):
     t0, best = time.time(), -1.0
     a = {k: getattr(args, k) for k in ("sims", "greedy_prob", "temp_decisions", "max_turns", "c_puct", "belief_eps",
                                     "full_prob", "fast_sims", "root", "gumbel_k")}
+    a["device"] = args.device
     try:
         for it in range(1, args.iterations + 1):
             jobs = [(int(rng.integers(2**31)), str(ckpt), it, a) for _ in range(args.games_per_iter)]
@@ -193,7 +196,8 @@ def main(argv=None):
                        [s["winner_kind"] == "mcts" for s in mixed])) if mixed else float("nan")}
             if it % args.eval_every == 0:
                 for spec, key in ((f"mcts:{ckpt}:{args.eval_sims}", "mcts"), (f"net:{ckpt}", "net")):
-                    r = ev.run(spec, "greedy", args.eval_games, args.workers, seed=args.eval_seed, max_turns=400)
+                    r = ev.run(spec, "greedy", args.eval_games, args.workers, seed=args.eval_seed, max_turns=400,
+                               device=args.device)
                     row[f"{key}_win_rate_vs_greedy"] = r["win_rate"]
                     row[f"{key}_cards_frac_vs_greedy"] = r["cards_frac"]
                 if row["mcts_win_rate_vs_greedy"] >= best:

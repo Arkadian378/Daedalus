@@ -25,6 +25,7 @@ opponents in turn order.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 
@@ -86,14 +87,21 @@ def observation_shapes(cfg: ObservationConfig) -> tuple[tuple[int, int, int], tu
     return (len(plane_names(cfg)), BOARD_SIZE, BOARD_SIZE), (len(vector_names(cfg)),)
 
 
+@lru_cache(maxsize=None)
+def _layout(cfg: ObservationConfig):
+    """Shapes and name -> index maps, computed once per configuration."""
+    pshape, vshape = observation_shapes(cfg)
+    return (pshape, vshape, {n: i for i, n in enumerate(plane_names(cfg))},
+            {n: i for i, n in enumerate(vector_names(cfg))})
+
+
 def encode(state: GameState, player: int, cfg: ObservationConfig, max_turns: int = 400) -> dict:
     """Return {"planes", "vector", "action_mask"} as seen by ``player``."""
     P = state.num_players
     rel = [(player + i) % P for i in range(P)]  # ego-centric seat order
-    planes = np.zeros(observation_shapes(cfg)[0], dtype=np.float32)
-    vec = np.zeros(observation_shapes(cfg)[1], dtype=np.float32)
-    pn = {n: i for i, n in enumerate(plane_names(cfg))}
-    vn = {n: i for i, n in enumerate(vector_names(cfg))}
+    pshape, vshape, pn, vn = _layout(cfg)
+    planes = np.zeros(pshape, dtype=np.float32)
+    vec = np.zeros(vshape, dtype=np.float32)
 
     # ---- visibility (fog of war)
     if cfg.view_radius is None:

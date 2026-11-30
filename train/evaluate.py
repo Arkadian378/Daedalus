@@ -1,7 +1,7 @@
 """Head-to-head evaluation: one agent (rotating seat) vs. three opponents.
 
 Agent specs:
-    greedy | random | net:PATH | mcts:PATH[:SIMS[:nobelief]]
+    greedy | random | net:PATH | mcts:PATH[:SIMS[:nobelief][:gumbel]]
 
     ``nobelief`` makes the search sample opponents' targets uniformly even if
     the network has a trained opponent model (ablation).
@@ -30,7 +30,7 @@ def _ignore_sigint():
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C is handled by the main process
 
 
-def make_agent(spec: str, seed: int):
+def make_agent(spec: str, seed: int, device: str = "cpu"):
     kind, *rest = spec.split(":")
     if kind == "greedy":
         return GreedyAgent(seed)
@@ -40,34 +40,35 @@ def make_agent(spec: str, seed: int):
     from train.model import load_checkpoint, obs_config_from_args
     path = rest[0]
     if path not in _NETS:
-        _NETS[path] = load_checkpoint(path)
+        _NETS[path] = load_checkpoint(path, device)
     net, args = _NETS[path]
     cfg = obs_config_from_args(args)
     if kind == "net":
-        return NetAgent(net, seed=seed, obs_config=cfg)
+        return NetAgent(net, seed=seed, obs_config=cfg, device=device)
     if kind == "mcts":
         sims = int(rest[1]) if len(rest) > 1 else 200
-        return MCTSAgent(net, sims=sims, obs_config=cfg, seed=seed, belief="nobelief" not in rest[2:])
+        return MCTSAgent(net, sims=sims, obs_config=cfg, seed=seed, belief="nobelief" not in rest[2:], device=device,
+                         root="gumbel" if "gumbel" in rest[2:] else "puct")
     raise ValueError(f"unknown agent spec {spec!r}")
 
 
-def obs_config_for(spec: str) -> ObservationConfig:
+def obs_config_for(spec: str, device: str = "cpu") -> ObservationConfig:
     kind, *rest = spec.split(":")
     if kind in ("net", "mcts"):
         from train.model import load_checkpoint, obs_config_from_args
         if rest[0] not in _NETS:
-            _NETS[rest[0]] = load_checkpoint(rest[0])
+            _NETS[rest[0]] = load_checkpoint(rest[0], device)
         return obs_config_from_args(_NETS[rest[0]][1])
     return ObservationConfig()
 
 
 def play(job):
     torch.set_num_threads(1)
-    g, agent_spec, opp_spec, seed0, max_turns = job
-    cfg = obs_config_for(agent_spec)
+    g, agent_spec, opp_spec, seed0, max_turns, device = job
+    cfg = obs_config_for(agent_spec, device)
     env = LabyrinthEnv(obs_config=cfg, max_turns=max_turns)
     seat = g % 4
-    agents = [make_agent(agent_spec if p == seat else opp_spec, seed0 + g * 4 + p) for p in range(4)]
+    agents = [make_agent(agent_spec if p == seat else opp_spec, seed0 + g * 4 + p, device) for p in range(4)]
     obs, _ = env.reset(seed=seed0 + g)
     think = []
     while True:
@@ -83,8 +84,10 @@ def play(job):
                     "turns": s.turn, "truncated": bool(trunc), "think_s": float(np.mean(think))}
 
 
-def run(agent, opponent, games=48, workers=None, seed=123_000, max_turns=400):
-    jobs = [(g, agent, opponent, seed, max_turns) for g in range(games)]
+def run(agent, opponent, games=48, workers=None, seed=123_000, max_turns=400, device="cpu"):
+    """``device``: where the workers run the networks ("cuda" puts every worker's
+    copy on the GPU; the game logic stays on the CPU)."""
+    jobs = [(g, agent, opponent, seed, max_turns, device) for g in range(games)]
     with mp.get_context("spawn").Pool(workers or mp.cpu_count(), initializer=_ignore_sigint) as pool:
         res = pool.map(play, jobs)
     w = np.array([r["win"] for r in res], float)
@@ -106,5 +109,6 @@ if __name__ == "__main__":
     ap.add_argument("--games", type=int, default=48)
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--seed", type=int, default=123_000)
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     a = ap.parse_args()
-    print(json.dumps(run(a.agent, a.opponent, a.games, a.workers, a.seed), indent=2))
+    print(json.dumps(run(a.agent, a.opponent, a.games, a.workers, a.seed, device=a.device), indent=2))
