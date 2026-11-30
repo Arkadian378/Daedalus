@@ -59,7 +59,7 @@ def selfplay_game(job):
     if "mcts" not in kinds:
         kinds[int(rng.integers(n))] = "mcts"
     agents = [MCTSAgent(_W["net"], sims=a["sims"], obs_config=cfg, max_turns=a["max_turns"], seed=seed + p,
-                        c_puct=a["c_puct"], belief_eps=a["belief_eps"])
+                        c_puct=a["c_puct"], belief_eps=a["belief_eps"], root=a["root"], gumbel_k=a["gumbel_k"])
               if k == "mcts" else GreedyAgent(seed + p) for p, k in enumerate(kinds)]
     records, actions, decisions = [], [], 0
     while True:
@@ -69,7 +69,7 @@ def selfplay_game(job):
             ag.temperature = 1.0 if decisions < a["temp_decisions"] else 0.0
             full = rng.random() < a["full_prob"]
             ag.mcts.sims = a["sims"] if full else a["fast_sims"]
-            act = ag.act(obs, env.state, p, add_noise=full)
+            act = ag.act(obs, env.state, p, add_noise=full or decisions < a["temp_decisions"])
             records.append((obs, ag.last_pi if full else None, p, opponent_targets(env.state, p)))
             decisions += 1
         else:
@@ -102,6 +102,9 @@ def main(argv=None):
     ap.add_argument("--games-per-iter", type=int, default=64)
     ap.add_argument("--sims", type=int, default=128)
     ap.add_argument("--c-puct", type=float, default=1.5)
+    ap.add_argument("--root", default="puct", choices=["puct", "gumbel"],
+                    help="root search: PUCT + Dirichlet, or Gumbel top-k + sequential halving")
+    ap.add_argument("--gumbel-k", type=int, default=16)
     ap.add_argument("--full-prob", type=float, default=0.25,
                     help="fraction of decisions searched with --sims and used as policy targets (1 = all)")
     ap.add_argument("--fast-sims", type=int, default=32, help="simulations of the other decisions")
@@ -116,10 +119,14 @@ def main(argv=None):
     ap.add_argument("--batch", type=int, default=256)
     ap.add_argument("--reuse", type=float, default=8.0, help="times each new sample is seen in training")
     ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--lr-final", type=float, default=None,
+                    help="if set, the learning rate decays from --lr to this value over the run (cosine)")
     ap.add_argument("--workers", type=int, default=max(1, mp.cpu_count()))
     ap.add_argument("--eval-every", type=int, default=5)
     ap.add_argument("--eval-games", type=int, default=24)
     ap.add_argument("--eval-sims", type=int, default=100)
+    ap.add_argument("--eval-seed", type=int, default=500_000,
+                    help="boards of the periodic evaluation; kept apart from train.evaluate's default (123000)")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1")
@@ -153,7 +160,7 @@ def main(argv=None):
     rng = np.random.default_rng(args.seed)
     t0, best = time.time(), -1.0
     a = {k: getattr(args, k) for k in ("sims", "greedy_prob", "temp_decisions", "max_turns", "c_puct", "belief_eps",
-                                    "full_prob", "fast_sims")}
+                                    "full_prob", "fast_sims", "root", "gumbel_k")}
     try:
         for it in range(1, args.iterations + 1):
             jobs = [(int(rng.integers(2**31)), str(ckpt), it, a) for _ in range(args.games_per_iter)]
@@ -163,6 +170,11 @@ def main(argv=None):
                 new += len(samples)
                 summaries.append(summ)
             steps = max(1, int(new * args.reuse / args.batch))
+            if args.lr_final is not None:
+                frac = (it - 1) / max(args.iterations - 1, 1)
+                lr = args.lr_final + 0.5 * (args.lr - args.lr_final) * (1 + np.cos(np.pi * frac))
+                for g in opt.param_groups:
+                    g["lr"] = lr
             net.to(device)
             m = train_steps(net, opt, buf, steps, args.batch, device, belief_coef=args.belief_coef,
                             score_coef=args.score_coef, rng=rng)
@@ -172,7 +184,7 @@ def main(argv=None):
             save(ckpt, it)
             mixed = [s for s in summaries if "greedy" in s["kinds"]]
             row = {"iteration": it, "time": time.time() - t0, "samples": new, "buffer": buf.size, "train_steps": steps,
-                   "policy_loss": m["policy_loss"], "value_loss": m["value_loss"], "net_best_eq_search_best": m["top1_exact"],
+                   "lr": opt.param_groups[0]["lr"], "policy_loss": m["policy_loss"], "value_loss": m["value_loss"], "net_best_eq_search_best": m["top1_exact"],
                    "kl_search_vs_net": m["kl_target_net"],
                    "score_loss": m["score_loss"], "belief_loss": m["belief_loss"], "belief_top1": m["belief_top1"],
                    "belief_used": bool(ck_args.get("belief_trained")),
@@ -181,7 +193,7 @@ def main(argv=None):
                        [s["winner_kind"] == "mcts" for s in mixed])) if mixed else float("nan")}
             if it % args.eval_every == 0:
                 for spec, key in ((f"mcts:{ckpt}:{args.eval_sims}", "mcts"), (f"net:{ckpt}", "net")):
-                    r = ev.run(spec, "greedy", args.eval_games, args.workers, max_turns=400)
+                    r = ev.run(spec, "greedy", args.eval_games, args.workers, seed=args.eval_seed, max_turns=400)
                     row[f"{key}_win_rate_vs_greedy"] = r["win_rate"]
                     row[f"{key}_cards_frac_vs_greedy"] = r["cards_frac"]
                 if row["mcts_win_rate_vs_greedy"] >= best:
