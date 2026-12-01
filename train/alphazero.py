@@ -44,11 +44,27 @@ def _worker_init():
     torch.set_num_threads(1)
 
 
+def _load_for_worker(ckpt, device):
+    """Load the network on ``device``; if this worker cannot open the GPU
+    (busy / out of contexts), fall back to the CPU instead of killing the run."""
+    if device != "cpu":
+        try:
+            net, args = load_checkpoint(ckpt, device)
+            _W["device"] = device
+            return net, args
+        except Exception as e:  # torch raises RuntimeError / AcceleratorError subclasses
+            if not _W.get("warned"):
+                print(f"[alphazero] worker cannot use {device} ({type(e).__name__}), using the CPU", flush=True)
+                _W["warned"] = True
+    _W["device"] = "cpu"
+    return load_checkpoint(ckpt, "cpu")
+
+
 def selfplay_game(job):
     from train.mcts import MCTSAgent
     seed, ckpt, version, a = job
     if _W["version"] != version:
-        _W["net"], _W["args"] = load_checkpoint(ckpt, a["device"])
+        _W["net"], _W["args"] = _load_for_worker(ckpt, a["device"])
         _W["version"] = version
     rng = np.random.default_rng(seed)
     cfg = obs_config_from_args(_W["args"])
@@ -60,7 +76,7 @@ def selfplay_game(job):
         kinds[int(rng.integers(n))] = "mcts"
     agents = [MCTSAgent(_W["net"], sims=a["sims"], obs_config=cfg, max_turns=a["max_turns"], seed=seed + p,
                         c_puct=a["c_puct"], belief_eps=a["belief_eps"], root=a["root"], gumbel_k=a["gumbel_k"],
-                        device=a["device"])
+                        device=_W.get("device", "cpu"))
               if k == "mcts" else GreedyAgent(seed + p) for p, k in enumerate(kinds)]
     records, actions, decisions = [], [], 0
     while True:
@@ -146,7 +162,9 @@ def main(argv=None):
     ap.add_argument("--out", default="runs/alphazero")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu",
-                    help="device for training AND for the self-play / evaluation workers' networks")
+                    help="device for training")
+    ap.add_argument("--selfplay-device", default=None,
+                    help="device of the self-play / evaluation workers' networks (default: same as --device)")
     args = ap.parse_args(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -175,7 +193,7 @@ def main(argv=None):
     t0, best = time.time(), -1.0
     a = {k: getattr(args, k) for k in ("sims", "greedy_prob", "temp_decisions", "max_turns", "c_puct", "belief_eps",
                                     "full_prob", "fast_sims", "root", "gumbel_k", "value_q_mix")}
-    a["device"] = args.device
+    a["device"] = args.selfplay_device or args.device
     try:
         for it in range(1, args.iterations + 1):
             jobs = [(int(rng.integers(2**31)), str(ckpt), it, a) for _ in range(args.games_per_iter)]
@@ -209,7 +227,7 @@ def main(argv=None):
             if it % args.eval_every == 0:
                 for spec, key in ((f"mcts:{ckpt}:{args.eval_sims}", "mcts"), (f"net:{ckpt}", "net")):
                     r = ev.run(spec, "greedy", args.eval_games, args.workers, seed=args.eval_seed, max_turns=400,
-                               device=args.device)
+                               device=a["device"])
                     row[f"{key}_win_rate_vs_greedy"] = r["win_rate"]
                     row[f"{key}_cards_frac_vs_greedy"] = r["cards_frac"]
                 if row["mcts_win_rate_vs_greedy"] >= best:

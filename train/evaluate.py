@@ -26,6 +26,17 @@ from labyrinth.observation import ObservationConfig
 _NETS = {}
 
 
+def _load(path, device):
+    """Load on ``device``, falling back to the CPU if the GPU cannot be opened."""
+    from train.model import load_checkpoint
+    try:
+        return load_checkpoint(path, device)
+    except Exception:
+        if device == "cpu":
+            raise
+        return load_checkpoint(path, "cpu")
+
+
 def _ignore_sigint():
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl+C is handled by the main process
 
@@ -40,8 +51,9 @@ def make_agent(spec: str, seed: int, device: str = "cpu"):
     from train.model import load_checkpoint, obs_config_from_args
     path = rest[0]
     if path not in _NETS:
-        _NETS[path] = load_checkpoint(path, device)
+        _NETS[path] = _load(path, device)
     net, args = _NETS[path]
+    device = next(net.parameters()).device
     cfg = obs_config_from_args(args)
     if kind == "net":
         return NetAgent(net, seed=seed, obs_config=cfg, device=device)
@@ -57,7 +69,7 @@ def obs_config_for(spec: str, device: str = "cpu") -> ObservationConfig:
     if kind in ("net", "mcts"):
         from train.model import load_checkpoint, obs_config_from_args
         if rest[0] not in _NETS:
-            _NETS[rest[0]] = load_checkpoint(rest[0], device)
+            _NETS[rest[0]] = _load(rest[0], device)
         return obs_config_from_args(_NETS[rest[0]][1])
     return ObservationConfig()
 
