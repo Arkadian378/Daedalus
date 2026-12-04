@@ -74,9 +74,15 @@ def obs_config_for(spec: str, device: str = "cpu") -> ObservationConfig:
     return ObservationConfig()
 
 
+_VERSION = [None]
+
+
 def play(job):
     torch.set_num_threads(1)
-    g, agent_spec, opp_spec, seed0, max_turns, device = job
+    g, agent_spec, opp_spec, seed0, max_turns, device, *ver = job
+    if ver and ver[0] != _VERSION[0]:  # same checkpoint path, new weights: drop cached nets
+        _NETS.clear()
+        _VERSION[0] = ver[0]
     cfg = obs_config_for(agent_spec, device)
     env = LabyrinthEnv(obs_config=cfg, max_turns=max_turns)
     seat = g % 4
@@ -96,12 +102,18 @@ def play(job):
                     "turns": s.turn, "truncated": bool(trunc), "think_s": float(np.mean(think))}
 
 
-def run(agent, opponent, games=48, workers=None, seed=123_000, max_turns=400, device="cpu"):
+def run(agent, opponent, games=48, workers=None, seed=123_000, max_turns=400, device="cpu", pool=None, version=None):
     """``device``: where the workers run the networks ("cuda" puts every worker's
-    copy on the GPU; the game logic stays on the CPU)."""
-    jobs = [(g, agent, opponent, seed, max_turns, device) for g in range(games)]
-    with mp.get_context("spawn").Pool(workers or mp.cpu_count(), initializer=_ignore_sigint) as pool:
+    copy on the GPU; the game logic stays on the CPU).
+    ``pool``: reuse an existing process pool (training passes its self-play pool, so no
+    new processes have to open extra GPU contexts). ``version`` invalidates the
+    workers' cached networks when the file at the same path has changed."""
+    jobs = [(g, agent, opponent, seed, max_turns, device, version) for g in range(games)]
+    if pool is not None:
         res = pool.map(play, jobs)
+    else:
+        with mp.get_context("spawn").Pool(workers or mp.cpu_count(), initializer=_ignore_sigint) as p:
+            res = p.map(play, jobs)
     w = np.array([r["win"] for r in res], float)
     ci = 1.96 * np.sqrt(w.mean() * (1 - w.mean()) / len(w))
     return {

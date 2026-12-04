@@ -87,7 +87,8 @@ def selfplay_game(job):
             full = rng.random() < a["full_prob"]
             ag.mcts.sims = a["sims"] if full else a["fast_sims"]
             act = ag.act(obs, env.state, p, add_noise=full or decisions < a["temp_decisions"])
-            records.append((obs, ag.last_pi if full else None, p, opponent_targets(env.state, p), ag.last_root_value))
+            records.append((obs, ag.last_pi if full else None, p, opponent_targets(env.state, p), ag.last_root_value,
+                            env.state.turn))
             decisions += 1
         else:
             act = agents[p].act(obs, env.state, p)
@@ -99,15 +100,20 @@ def selfplay_game(job):
     sc = score_vector(env.state)
     lam = a["value_q_mix"]
 
-    def value_target(p, q):
+    gamma, t_end = a.get("win_discount", 1.0), env.state.turn
+
+    def value_target(p, q, t):
+        # a win that comes sooner is worth more: the outcome shrinks by `gamma` for every
+        # full round (one turn of every player) still to play from this position
+        zt = z * gamma ** ((t_end - t) / n)
         # mix the (noisy, luck-heavy) final outcome with the search's estimate at that position
         if q is None or lam <= 0:
-            return ego(z, p, n)
+            return ego(zt, p, n)
         qa = np.zeros_like(z)
         qa[:n] = q[:n]
-        return ego((1 - lam) * z + lam * qa, p, n)
+        return ego((1 - lam) * zt + lam * qa, p, n)
 
-    samples = [(o, pi, value_target(p, q), opp, ego(sc, p, n, empty=-1.0)) for o, pi, p, opp, q in records]
+    samples = [(o, pi, value_target(p, q, t), opp, ego(sc, p, n, empty=-1.0)) for o, pi, p, opp, q, t in records]
     s = env.state
     summary = {"seed": seed, "actions": actions, "kinds": kinds, "winner": int(s.winner),
                "winner_kind": kinds[s.winner] if s.winner >= 0 else "none", "turns": int(s.turn)}
@@ -151,6 +157,9 @@ def main(argv=None):
     ap.add_argument("--lr-final", type=float, default=None,
                     help="if set, the learning rate decays from --lr to this value over the run (cosine)")
     ap.add_argument("--workers", type=int, default=max(1, mp.cpu_count()))
+    ap.add_argument("--win-discount", type=float, default=1.0,
+                    help="value target of a finished game shrinks by this factor per round still to play "
+                         "(e.g. 0.99: winning sooner is worth more; 1 = off)")
     ap.add_argument("--eval-every", type=int, default=5)
     ap.add_argument("--eval-games", type=int, default=24)
     ap.add_argument("--eval-sims", type=int, default=100)
@@ -192,7 +201,8 @@ def main(argv=None):
     rng = np.random.default_rng(args.seed)
     t0, best = time.time(), -1.0
     a = {k: getattr(args, k) for k in ("sims", "greedy_prob", "temp_decisions", "max_turns", "c_puct", "belief_eps",
-                                    "full_prob", "fast_sims", "root", "gumbel_k", "value_q_mix")}
+                                    "full_prob", "fast_sims", "root", "gumbel_k", "value_q_mix",
+                                    "win_discount")}
     a["device"] = args.selfplay_device or args.device
     try:
         for it in range(1, args.iterations + 1):
@@ -224,10 +234,10 @@ def main(argv=None):
                    "game_length_turns": float(np.mean([s["turns"] for s in summaries])),
                    "selfplay_mcts_win_share_vs_greedy_seats": float(np.mean(
                        [s["winner_kind"] == "mcts" for s in mixed])) if mixed else float("nan")}
-            if it % args.eval_every == 0:
+            if args.eval_every and it % args.eval_every == 0:
                 for spec, key in ((f"mcts:{ckpt}:{args.eval_sims}", "mcts"), (f"net:{ckpt}", "net")):
                     r = ev.run(spec, "greedy", args.eval_games, args.workers, seed=args.eval_seed, max_turns=400,
-                               device=a["device"])
+                               device=a["device"], pool=pool, version=it)
                     row[f"{key}_win_rate_vs_greedy"] = r["win_rate"]
                     row[f"{key}_cards_frac_vs_greedy"] = r["cards_frac"]
                 if row["mcts_win_rate_vs_greedy"] >= best:
