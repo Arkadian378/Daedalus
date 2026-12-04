@@ -157,7 +157,7 @@ python -m train.evaluate --agent mcts:runs/az/latest.pt:128 --opponent greedy --
 
 Agent specs used across the tools: `greedy`, `random`, `net:PATH` (the network alone) and `mcts:PATH[:SIMS]` (the network plus search).
 
-[`ESPERIMENTI.md`](ESPERIMENTI.md) has the full experiment plan with timings.
+[`EXPERIMENTS.md`](EXPERIMENTS.md) has the full experiment plan with timings.
 
 ---
 
