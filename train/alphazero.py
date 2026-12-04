@@ -165,6 +165,9 @@ def main(argv=None):
     ap.add_argument("--eval-sims", type=int, default=100)
     ap.add_argument("--eval-seed", type=int, default=500_000,
                     help="boards of the periodic evaluation; kept apart from train.evaluate's default (123000)")
+    ap.add_argument("--resume", action="store_true",
+                    help="continue an interrupted run in --out (weights, optimizer, buffer, iteration count); "
+                         "use the same --iterations so the LR schedule carries on where it stopped")
     ap.add_argument("--live", action="store_true")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1")
@@ -179,16 +182,30 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     device = torch.device(args.device)
 
-    net, ck_args = load_checkpoint(args.init, device, overrides={"history": args.history})
+    ckpt, buf_path = out / "latest.pt", out / "buffer.npz"
+    resume = args.resume and ckpt.exists()
+    net, ck_args = load_checkpoint(ckpt if resume else args.init, device, overrides={"history": args.history})
     opt = torch.optim.AdamW(net.parameters(), lr=args.lr, weight_decay=1e-4)
     probe = LabyrinthEnv(obs_config=obs_config_from_args(ck_args))
     buf = SampleBuffer(args.buffer, probe.planes_shape, probe.vector_shape[0])
-    ckpt = out / "latest.pt"
+    start = 1
+    if resume:
+        ck = torch.load(ckpt, map_location=device, weights_only=False)
+        opt.load_state_dict(ck["optimizer"])
+        start = int(ck.get("iteration", 0)) + 1
+        if buf_path.exists():
+            old = SampleBuffer.load(buf_path)
+            n = min(old.size, buf.capacity)
+            for k in ("planes", "vector", "mask", "pi", "z", "opp", "score"):
+                getattr(buf, k)[:n] = getattr(old, k)[:n]
+            buf.size, buf.ptr = n, n % buf.capacity
+        print(f"[alphazero] resuming {out} at iteration {start} with {buf.size} samples", flush=True)
     def save(path, it):  # write then rename, so an interruption never leaves a broken file
         tmp = Path(str(path) + ".tmp")
         torch.save({"model": net.state_dict(), "optimizer": opt.state_dict(), "args": ck_args, "iteration": it}, tmp)
         tmp.replace(path)
-    save(ckpt, 0)
+    if not resume:
+        save(ckpt, 0)
 
     viewer = None
     if args.live:
@@ -198,14 +215,14 @@ def main(argv=None):
     from train import evaluate as ev
     ctx = mp.get_context("spawn")
     pool = ctx.Pool(args.workers, initializer=_worker_init)
-    rng = np.random.default_rng(args.seed)
+    rng = np.random.default_rng(args.seed + 1000 * (start - 1))
     t0, best = time.time(), -1.0
     a = {k: getattr(args, k) for k in ("sims", "greedy_prob", "temp_decisions", "max_turns", "c_puct", "belief_eps",
                                     "full_prob", "fast_sims", "root", "gumbel_k", "value_q_mix",
                                     "win_discount")}
     a["device"] = args.selfplay_device or args.device
     try:
-        for it in range(1, args.iterations + 1):
+        for it in range(start, args.iterations + 1):
             jobs = [(int(rng.integers(2**31)), str(ckpt), it, a) for _ in range(args.games_per_iter)]
             summaries, new = [], 0
             for samples, summ in pool.imap_unordered(selfplay_game, jobs):
@@ -225,6 +242,9 @@ def main(argv=None):
             if it >= 3:  # from now on the search samples opponents' targets from the belief head
                 ck_args["belief_trained"] = True
             save(ckpt, it)
+            tmp = out / "buffer.tmp.npz"  # replay buffer too, so --resume loses nothing
+            buf.save(tmp)
+            tmp.replace(buf_path)
             mixed = [s for s in summaries if "greedy" in s["kinds"]]
             row = {"iteration": it, "time": time.time() - t0, "samples": new, "buffer": buf.size, "train_steps": steps,
                    "lr": opt.param_groups[0]["lr"], "policy_loss": m["policy_loss"], "value_loss": m["value_loss"], "net_best_eq_search_best": m["top1_exact"],
