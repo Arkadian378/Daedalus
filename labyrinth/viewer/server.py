@@ -102,7 +102,16 @@ class LiveViewer:
 
         self._server = ThreadingHTTPServer((self.host, self.port), Handler)
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
-        print(f"[LiveViewer] open http://{self.host}:{self.port}")
+        print(f"[LiveViewer] open http://127.0.0.1:{self.port}")
+        if self.host == "0.0.0.0":
+            import socket
+            try:
+                sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                sk.connect(("10.255.255.255", 1))  # sends nothing: only picks the LAN interface
+                print(f"[LiveViewer] from another device: http://{sk.getsockname()[0]}:{self.port}")
+                sk.close()
+            except OSError:
+                pass
         return self
 
     def stop(self) -> None:

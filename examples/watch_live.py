@@ -15,11 +15,12 @@ from labyrinth.viewer.server import LiveViewer
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=8765)
+ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to watch from another device on the LAN")
 ap.add_argument("--games", type=int, default=1000)
 ap.add_argument("--delay", type=float, default=0.15, help="seconds between moves")
 args = ap.parse_args()
 
-viewer = LiveViewer(port=args.port).start()
+viewer = LiveViewer(host=args.host, port=args.port).start()
 env = LabyrinthEnv(viewer=viewer, max_turns=400)
 agents = [GreedyAgent(0), GreedyAgent(1, epsilon=0.3), RandomAgent(2), GreedyAgent(3, epsilon=0.1)]
 for g in range(args.games):
