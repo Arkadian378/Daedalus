@@ -24,6 +24,9 @@ env = LabyrinthEnv(num_players=rec["num_players"], max_turns=10_000, viewer=view
 env.reset(seed=rec["seed"])
 assert env.state.to_dict()["board"] == rec["initial_state"]["board"], "engine/seed mismatch"
 for e in rec["events"]:
+    if e["phase"] == "card":  # physical card turned at the table
+        env.state.decks[e["seat"]][e["index"]] = e["card"]
+        continue
     time.sleep(a.delay)
     env.step(e["action"])
 print("result:", rec["result"])

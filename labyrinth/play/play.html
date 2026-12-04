@@ -28,6 +28,9 @@
   #banner { font-size:22px; font-weight:700; color:var(--accent); }
   #log { font-size:12px; color:var(--muted); max-height:140px; overflow:auto; }
   .hidden { display:none !important; }
+  #cardpick .grid { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin-top:8px; }
+  #cardpick .grid button { font-size:22px; padding:6px 0; }
+  #cardpick .grid button:disabled { opacity:.25; cursor:default; }
 </style>
 </head>
 <body>
@@ -41,6 +44,8 @@
   <div class="card" id="setup">
     <h3 style="margin-top:0">Nuova partita</h3>
     <div id="seats"></div>
+    <div class="row"><label><input id="realcards" type="checkbox"> Carte vere (le mescolate e distribuite al tavolo,
+      poi chi distribuisce inserisce qui i mazzetti in ordine)</label></div>
     <div class="row"><label class="muted">Seed (opzionale) <input id="seed" type="number" style="width:120px"></label></div>
     <button class="primary" id="start">Inizia</button>
     <p class="muted" style="max-width:420px">Si gioca a turno sullo stesso schermo. Quando tocca a te premi
@@ -63,7 +68,14 @@
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card hidden" id="cardpick">
+      <div id="cardpickmsg"></div>
+      <div class="grid" id="cardgrid"></div>
+      <div class="muted" id="cardsel" style="margin-top:8px"></div>
+      <div id="cardstacks" style="margin-top:8px; font-size:14px"></div>
+      <button id="cardundo" style="width:100%; margin-top:6px">↶ Annulla l'ultima carta</button>
+    </div>
+    <div class="card" id="revealcard">
       <button id="reveal" class="primary" style="width:100%">👁 Mostra la mia carta</button>
       <div id="secret" class="hidden"></div>
     </div>
@@ -91,7 +103,7 @@ $("seats").innerHTML = DEFAULT.map(([n, k], i) => `
 DEFAULT.forEach(([n, k], i) => $("kind" + i).value = k);
 $("start").onclick = async () => {
   const seats = [0, 1, 2, 3].map(i => ({ name: $("name" + i).value, kind: $("kind" + i).value })).filter(s => s.kind !== "none");
-  const body = { seats }; if ($("seed").value) body.seed = +$("seed").value;
+  const body = { seats, real_cards: $("realcards").checked }; if ($("seed").value) body.seed = +$("seed").value;
   const r = await fetch("/api/new", { method: "POST", body: JSON.stringify(body) });
   if (!r.ok) { alert((await r.json()).error); return; }
   showGame(true); rot = 0; revealed = false;
@@ -126,7 +138,7 @@ function slotPos(k) {
 }
 
 // ---------------------------------------------------------------- render
-function myTurn() { return G && G.winner < 0 && G.seats[G.current].kind === "human"; }
+function myTurn() { return G && G.winner < 0 && G.seats[G.current].kind === "human" && !G.dealing; }
 function draw() {
   if (!G) return;
   const ctx = $("board").getContext("2d");
@@ -176,11 +188,36 @@ function draw() {
   drawTile(sc, 0, 0, 96, rotMask(G.spare, myTurn() && G.phase === 0 ? rot : 0), G.spare_treasure, col.has(G.spare_treasure));
 }
 
+$("cardgrid").innerHTML = IT.map((n, t) => `<button data-t="${t}" title="${n}">${EMOJI[t]}</button>`).join("");
+$("cardgrid").onclick = async ev => {
+  const b = ev.target.closest("button"); if (!b || b.disabled || !G.dealing) return;
+  const r = await fetch("/api/card", { method: "POST", body: JSON.stringify({ seat: G.dealing.seat, card: +b.dataset.t }) });
+  $("cardsel").textContent = r.ok ? "" : "⚠ " + (await r.json()).error; poll();
+};
+$("cardundo").onclick = async () => {
+  const r = await fetch("/api/undo_card", { method: "POST", body: "{}" });
+  $("cardsel").textContent = r.ok ? "" : "⚠ " + (await r.json()).error; poll();
+};
+function cardPanel() {
+  const D = G.dealing;
+  $("cardpick").classList.toggle("hidden", !D);
+  $("revealcard").classList.toggle("hidden", !!G.real_cards);
+  if (!D) return;
+  const p = D.seat;
+  $("cardpickmsg").innerHTML = `<b>Distribuzione</b> (solo chi distribuisce guarda lo schermo)<br>
+    <span class="dot" style="background:${COLORS[p]}"></span><b>${G.seats[p].name}</b>: carta ${D.index + 1} di ${D.size},
+    dall'alto del mazzetto verso il basso`;
+  const used = new Set(D.entered.flat());
+  $("cardgrid").querySelectorAll("button").forEach(b => b.disabled = used.has(+b.dataset.t));
+  $("cardstacks").innerHTML = D.entered.map((d, q) => `<div><span class="dot" style="background:${COLORS[q]}"></span>${G.seats[q].name}: ${d.map(t => EMOJI[t]).join(" ")}</div>`).join("");
+}
+
 function panel() {
+  cardPanel();
   const cur = G.seats[G.current];
   $("turn").innerHTML = G.winner >= 0 ? "" :
     `<span class="dot" style="background:${COLORS[G.current]}"></span>Tocca a <b>${cur.name}</b>`;
-  $("hint").textContent = G.winner >= 0 ? "" : cur.kind !== "human" ? (G.thinking ? "🤔 sta pensando…" : "")
+  $("hint").textContent = G.winner >= 0 ? "" : G.dealing ? "Prima inserite le carte di tutti" : cur.kind !== "human" ? (G.thinking ? "🤔 sta pensando…" : "")
     : G.phase === 0 ? "1) Ruota la tessera e clicca una freccia per inserirla" : "2) Clicca una casella evidenziata per muoverti (anche la tua per restare fermo)";
   $("banner").textContent = G.winner >= 0 ? `🏆 Vince ${G.seats[G.winner].name}!` : "";
   $("controls").classList.toggle("hidden", !(myTurn() && G.phase === 0));
@@ -198,7 +235,7 @@ function panel() {
       — ${G.found[p]}/${G.deck_sizes[p]} ${G.going_home[p] ? "🏠" : ""}
       <div class="treasures">${G.collected_by[p].map(t => EMOJI[t]).join(" ")}</div>
     </div>`).join("");
-  $("log").innerHTML = (G.log || []).slice().reverse().map(e => `${e.who}: ${e.phase === "shift" ? "inserisce" : "si muove"} (${e.think_s}s)`).join("<br>");
+  $("log").innerHTML = (G.log || []).filter(e => e.phase !== "card").reverse().map(e => e.phase === "card" ? `${e.who}: carta inserita` : `${e.who}: ${e.phase === "shift" ? "inserisce" : "si muove"} (${e.think_s}s)`).join("<br>");
   $("gameid").textContent = G.game_id ? `partita ${G.game_id}` : "";
 }
 

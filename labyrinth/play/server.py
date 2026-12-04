@@ -5,7 +5,12 @@
 
 Seats can be humans, the trained agent, or the greedy / random baselines.
 Humans share one screen: each one reveals their own treasure card on their
-turn. Every game is saved after each move to ``--games-dir`` as JSON
+turn. With ``real_cards`` the treasure cards are the physical ones: one person shuffles
+and deals them at the table and enters every stack, in order, before the first
+move. After that the game runs as usual and the page shows a card only once it
+has been captured.
+
+Every game is saved after each move to ``--games-dir`` as JSON
 (configuration, seed, every action with timestamp and thinking time, result),
 so it can be replayed exactly (``examples/replay_game.py``) and analysed.
 """
@@ -27,7 +32,7 @@ from ..agents import GreedyAgent, RandomAgent
 from ..core import PHASE_MOVE
 from ..env import LabyrinthEnv
 from ..observation import ObservationConfig
-from ..tiles import HOME, TREASURE_NAMES
+from ..tiles import HOME, NUM_TREASURES, TREASURE_NAMES
 
 _PAGE = Path(__file__).with_name("play.html")
 
@@ -44,7 +49,7 @@ def make_agent(spec: str, seed: int):
 
 class Session:
     def __init__(self, seats: list[dict], agent_spec: str, games_dir: Path, seed: int | None = None,
-                 agent_delay: float = 0.8):
+                 agent_delay: float = 0.8, real_cards: bool = False):
         self.lock = threading.RLock()
         self.seats = seats
         self.seed = int(seed if seed is not None else np.random.default_rng().integers(1_000_000))
@@ -57,6 +62,11 @@ class Session:
                 self.agents[p] = make_agent(spec, self.seed + p)
                 s["spec"] = spec
         self.agent_delay = agent_delay
+        self.real_cards = real_cards
+        self.known = [0] * len(seats)  # real_cards: cards entered so far for each seat
+        self.rng = np.random.default_rng(self.seed + 99)
+        if real_cards:
+            self._refill()
         self.thinking = False
         self.closed = False
         self.turn_started = time.time()
@@ -64,9 +74,54 @@ class Session:
         self.path = games_dir / f"{self.id}.json"
         self.record = {"id": self.id, "started": datetime.now().isoformat(timespec="seconds"),
                        "seed": self.seed, "num_players": len(seats), "seats": seats,
+                       "real_cards": real_cards,
                        "initial_state": self.env.state.to_dict(), "events": [], "result": None}
         self._save()
         threading.Thread(target=self._agent_loop, daemon=True).start()
+
+    # ------------------------------------------------------------ cards
+    def needs_card(self, p: int) -> bool:
+        """real_cards: nobody moves until every stack has been entered."""
+        s = self.env.state
+        return self.real_cards and not s.done and any(k < len(d) for k, d in zip(self.known, s.decks))
+
+    def _refill(self):
+        """Fill the cards nobody has turned yet with the unused treasures (placeholders
+        that keep the state a valid deal; no agent ever sees them as the truth)."""
+        s = self.env.state
+        used = {t for p in range(s.num_players) for t in s.decks[p][: self.known[p]]}
+        pool = [int(t) for t in self.rng.permutation([t for t in range(NUM_TREASURES) if t not in used])]
+        for p in range(s.num_players):
+            k = self.known[p]
+            s.decks[p] = s.decks[p][:k] + [pool.pop() for _ in range(len(s.decks[p]) - k)]
+
+    def set_card(self, seat: int, card: int):
+        with self.lock:
+            s = self.env.state
+            if not self.real_cards or self.known[seat] >= len(s.decks[seat]):
+                raise ValueError("le carte di questo giocatore sono già tutte inserite")
+            if not 0 <= card < NUM_TREASURES:
+                raise ValueError("unknown treasure")
+            if any(card in s.decks[p][: self.known[p]] for p in range(s.num_players)):
+                raise ValueError("questa carta è già stata inserita: controlla la carta e riprova")
+            s.decks[seat][self.known[seat]] = card
+            self.known[seat] += 1
+            self._refill()
+            self.record["events"].append({"seat": seat, "who": self.seats[seat]["name"], "phase": "card",
+                                          "index": self.known[seat] - 1, "card": int(card),
+                                          "time": datetime.now().isoformat(timespec="milliseconds")})
+            self.turn_started = time.time()
+            self._save()
+
+    def undo_card(self):
+        """Take back the last card entered, as long as no move has been played."""
+        with self.lock:
+            ev = self.record["events"]
+            if not ev or ev[-1]["phase"] != "card" or any(e["phase"] != "card" for e in ev):
+                raise ValueError("si può annullare solo durante la distribuzione")
+            self.known[ev.pop()["seat"]] -= 1
+            self._refill()
+            self._save()
 
     # ------------------------------------------------------------ actions
     def apply(self, seat: int, action: int, think_s: float):
@@ -76,6 +131,8 @@ class Session:
                 raise ValueError("game over")
             if seat != s.current:
                 raise ValueError("not your turn")
+            if self.needs_card(seat):
+                raise ValueError("prima inserisci le carte di tutti i giocatori")
             if not s.legal_action_mask()[action]:
                 raise ValueError("illegal action")
             phase = "shift" if s.phase == 0 else "move"
@@ -90,7 +147,8 @@ class Session:
                 self.record["result"] = {"winner": w, "winner_name": self.seats[w]["name"],
                                          "winner_kind": self.seats[w]["kind"], "turns": self.env.state.turn,
                                          "found": self.env.state.found.astype(int).tolist(),
-                                         "decks": self.env.state.decks,
+                                         "decks": [d[: self.known[p]] for p, d in enumerate(self.env.state.decks)]
+                                         if self.real_cards else self.env.state.decks,
                                          "ended": datetime.now().isoformat(timespec="seconds")}
             self.turn_started = time.time()
             self._save()
@@ -103,6 +161,8 @@ class Session:
                     return
                 p = s.current
                 agent = self.agents.get(p)
+                if agent is not None and self.needs_card(p):
+                    agent = None  # wait until its card has been entered
                 if agent is not None:
                     self.thinking = True
                     obs, snap = self.env.observe(p), s.clone()
@@ -128,6 +188,15 @@ class Session:
             s = self.env.state
             d = s.to_dict(reveal=False)
             d["seats"] = [{"name": x["name"], "kind": x["kind"]} for x in self.seats]
+            d["real_cards"] = self.real_cards
+            d["need_card"] = s.current if self.needs_card(s.current) else None
+            dealing = self.real_cards and not any(e["phase"] != "card" for e in self.record["events"]) \
+                and any(k < len(dk) for k, dk in zip(self.known, s.decks))
+            d["dealing"] = None
+            if dealing:  # only the person dealing looks at the screen now
+                p = next(i for i, (k, dk) in enumerate(zip(self.known, s.decks)) if k < len(dk))
+                d["dealing"] = {"seat": p, "index": self.known[p], "size": len(s.decks[p]),
+                                "entered": [s.decks[q][: self.known[q]] for q in range(s.num_players)]}
             d["collected_by"] = [[int(t) for t in s.decks[p][: int(s.found[p])]] for p in range(s.num_players)]
             d["going_home"] = [s.remaining(p) == 0 for p in range(s.num_players)]
             d["thinking"] = self.thinking
@@ -135,11 +204,11 @@ class Session:
             d["reachable"] = s.reachable().astype(int).tolist() if s.phase == PHASE_MOVE and not s.done else None
             d["my_target"] = None
             human_turn = self.seats[s.current]["kind"] == "human"
-            if reveal is not None and reveal == s.current and human_turn and not s.done:
+            if reveal is not None and not self.real_cards and reveal == s.current and human_turn and not s.done:
                 t = s.target(reveal)
                 d["my_target"] = {"id": int(t), "name": "home" if t == HOME else TREASURE_NAMES[t]}
             if s.done:  # reveal everything at the end
-                d["decks"] = s.decks
+                d["decks"] = self.record["result"]["decks"]
             d["log"] = self.record["events"][-8:]
             return d
 
@@ -197,8 +266,15 @@ def main(argv=None):
                         raise ValueError("2-4 seats of kind human/agent/greedy/random")
                     if state["session"] is not None:
                         state["session"].closed = True
-                    state["session"] = Session(seats, args.agent, games_dir, body.get("seed"), args.agent_delay)
+                    state["session"] = Session(seats, args.agent, games_dir, body.get("seed"), args.agent_delay,
+                                               bool(body.get("real_cards")))
                     return self._send(200, {"ok": True, "id": state["session"].id})
+                if self.path == "/api/card":
+                    state["session"].set_card(int(body["seat"]), int(body["card"]))
+                    return self._send(200, {"ok": True})
+                if self.path == "/api/undo_card":
+                    state["session"].undo_card()
+                    return self._send(200, {"ok": True})
                 if self.path == "/api/action":
                     sess = state["session"]
                     sess.apply(int(body["seat"]), int(body["action"]), time.time() - sess.turn_started)
