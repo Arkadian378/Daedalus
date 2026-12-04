@@ -332,7 +332,7 @@ $("start").onclick = async () => {
 // ---------------------------------------------------------------- canvas
 const board = $("board"), spare = $("spare");
 function resizeCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const px = Math.round((board.clientWidth || W) * dpr);
   if (board.width !== px) { board.width = px; board.height = px; }
   if (spare.width !== Math.round(96 * dpr)) { spare.width = spare.height = Math.round(96 * dpr); }
@@ -341,7 +341,22 @@ window.addEventListener("resize", () => { resizeCanvas(); draw(); });
 const rotMask = (m, k) => { for (let i = 0; i < ((k % 4) + 4) % 4; i++) m = ((m << 1) | (m >> 3)) & 15; return m; };
 const isFixed = (r, c) => r % 2 === 0 && c % 2 === 0;
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+// Tiles are painted once into small cached bitmaps and then just copied: repainting
+// gradients, rounded corners and emoji 49 times per frame is what made the page slow.
+const tileCache = new Map();
+let tileScale = 1;
 function drawTile(ctx, x, y, s, mask, t, collected, fixed) {
+  const px = Math.ceil(s * tileScale), key = `${px}|${mask}|${t}|${collected ? 1 : 0}|${fixed ? 1 : 0}`;
+  let img = tileCache.get(key);
+  if (!img) {
+    if (tileCache.size > 600) tileCache.clear();
+    img = document.createElement("canvas"); img.width = img.height = px;
+    const c = img.getContext("2d"); c.scale(px / s, px / s); paintTile(c, 0, 0, s, mask, t, collected, fixed);
+    tileCache.set(key, img);
+  }
+  ctx.drawImage(img, x, y, s, s);
+}
+function paintTile(ctx, x, y, s, mask, t, collected, fixed) {
   const g = 1.6, rad = s * 0.12;
   // stone wall
   const wall = ctx.createLinearGradient(x, y, x + s, y + s);
@@ -416,7 +431,7 @@ function nextAnim() {
   else { const path = pathTo(st.board, st.pos[f.seat], f.action - 48);
     A = { kind: "move", seat: f.seat, st, path, t0: performance.now(), dur: Math.max(300, 170 * (path.length - 1)) }; }
 }
-function enqueue(frames) { Q.push(...frames); if (!A) nextAnim(); requestAnimationFrame(draw); }
+function enqueue(frames) { Q.push(...frames); if (!A) nextAnim(); kick(); }
 function busy() { return !!A || Q.length > 0; }
 function replayLastTurn() {
   const F = (G && G.frames) || [];
@@ -438,10 +453,15 @@ function lastAgentMove() {
   return null;
 }
 
-function draw() {
+// one single animation loop: every draw() request is merged into the next frame
+let rafId = 0, wantLoop = false;
+function kick() { if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; render(); }); }
+function draw() { kick(); }
+function render() {
   if (!G || view !== "game") return;
   resizeCanvas();
   const ctx = board.getContext("2d"), k = board.width / W;
+  tileScale = k;
   ctx.setTransform(k, 0, 0, k, 0, 0);
   // frame
   const bg = ctx.createRadialGradient(W / 2, W / 2, 60, W / 2, W / 2, W * .75);
@@ -528,17 +548,17 @@ function draw() {
     const g = ctx.createRadialGradient(x - rad * .35, y - rad * .4, rad * .1, x, y, rad);
     g.addColorStop(0, "#ffffffcc"); g.addColorStop(.25, COLORS[p]); g.addColorStop(1, shade(COLORS[p], -.45));
     ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fillStyle = g; ctx.fill(); ctx.restore();
-    if (p === (A ? A.seat : G.current) && G.winner < 0) { ctx.beginPath(); ctx.arc(x, y, rad + 4 + Math.sin(performance.now() / 180) * 1.5, 0, 7);
-      ctx.strokeStyle = "#ffffffcc"; ctx.lineWidth = 2; ctx.stroke(); moving = true; }
+    if (p === (A ? A.seat : G.current) && G.winner < 0) { ctx.beginPath(); ctx.arc(x, y, rad + 4, 0, 7);
+      ctx.strokeStyle = "#ffffffcc"; ctx.lineWidth = 2; ctx.stroke(); }
   });
   // spare tile
-  const sc = spare.getContext("2d"), ks = spare.width / 96; sc.setTransform(ks, 0, 0, ks, 0, 0); sc.clearRect(0, 0, 96, 96);
+  const sc = spare.getContext("2d"), ks = spare.width / 96; tileScale = ks; sc.setTransform(ks, 0, 0, ks, 0, 0); sc.clearRect(0, 0, 96, 96);
   const sp = A && A.kind === "shift" ? A.after : R;
   drawTile(sc, 0, 0, 96, rotMask(sp.spare, myTurn() && G.phase === 0 ? rot : 0), sp.spare_treasure, col.has(sp.spare_treasure), false);
   if (replaying) { ctx.save(); ctx.fillStyle = "#000a"; rr(ctx, W / 2 - 62, 6, 124, 26, 13); ctx.fill();
     ctx.fillStyle = "#e8c170"; ctx.font = "600 12px Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("⟲ REPLAY", W / 2, 19); ctx.restore(); }
-  if (moving || target !== null) requestAnimationFrame(draw);
+  wantLoop = moving || target !== null; if (wantLoop) kick();
 }
 function shade(hex, f) { const n = parseInt(hex.slice(1), 16), ch = s => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * (1 + f))));
   return `rgb(${ch(16)},${ch(8)},${ch(0)})`; }
