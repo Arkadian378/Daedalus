@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/logo.svg" width="120" alt="RAVEN logo">
-</p>
-
 <h1 align="center">RAVEN</h1>
 
 <p align="center">
@@ -17,7 +13,7 @@
 
 ## What this is
 
-*Labyrinth* (*Das verrückte Labyrinth*) is a 2–4 player board game where the board itself moves. On each turn a player pushes the spare tile into the maze, which shifts a whole row or column, and then walks their pawn through the corridors that are now open. Each player secretly holds a stack of treasure cards. Whoever collects all their treasures and gets back to their starting corner first wins.
+_Labyrinth_ (_Das verrückte Labyrinth_) is a 2–4 player board game where the board itself moves. On each turn a player pushes the spare tile into the maze, which shifts a whole row or column, and then walks their pawn through the corridors that are now open. Each player secretly holds a stack of treasure cards. Whoever collects all their treasures and gets back to their starting corner first wins.
 
 The game is a good testbed for multi-agent RL:
 
@@ -60,11 +56,11 @@ Python 3.10–3.12 is recommended. On Windows with an NVIDIA GPU, install the CU
 
 One server, one menu, three rooms. Keys `1`, `2` and `3` open them from the menu, and the logo in every page leads back.
 
-| | |
-|---|---|
-| <img src="docs/play.jpg" alt="Play"> | **Play** (`/play`)<br>Play against RAVEN, alone or with friends sharing one screen. Each seat can be a human, RAVEN, the greedy baseline or a random player. Cards can be dealt on screen or taken from the **real deck at the table**. Every push slides the row and every pawn walks its path, so the moves are easy to copy on a physical board. Every game is saved move by move to `games/<id>.json`. |
-| <img src="docs/replay.jpg" alt="Replays"> | **Replays** (`/replay`)<br>Any saved game, step by step. Each position is rebuilt with the rules engine, not stored as pictures, and checked against the file. Controls: play/pause, step, jump a turn, speed from 0.25× to 8×, "go to turn", and the real thinking times. Secret cards can be shown or hidden. A game still being played can be followed live, and any game file can be dropped on the page. |
-| <img src="docs/training.jpg" alt="Training"> | **Training** (`/live`)<br>Start an AlphaZero run from a form that shows the exact command it will run, and stop it like Ctrl+C: every finished iteration is already saved, and the run picks up again with *resume*. The page shows one self-play game per iteration with the same animations, a chart for every metric, and the training output. It also follows runs started from a terminal. |
+|                                              |                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="docs/play.jpg" alt="Play">         | **Play** (`/play`)<br>Play against RAVEN, alone or with friends sharing one screen. Each seat can be a human, RAVEN, the greedy baseline or a random player. Cards can be dealt on screen or taken from the **real deck at the table**. Every push slides the row and every pawn walks its path, so the moves are easy to copy on a physical board. Every game is saved move by move to `games/<id>.json`.    |
+| <img src="docs/replay.jpg" alt="Replays">    | **Replays** (`/replay`)<br>Any saved game, step by step. Each position is rebuilt with the rules engine, not stored as pictures, and checked against the file. Controls: play/pause, step, jump a turn, speed from 0.25× to 8×, "go to turn", and the real thinking times. Secret cards can be shown or hidden. A game still being played can be followed live, and any game file can be dropped on the page. |
+| <img src="docs/training.jpg" alt="Training"> | **Training** (`/live`)<br>Start an AlphaZero run from a form that shows the exact command it will run, and stop it like Ctrl+C: every finished iteration is already saved, and the run picks up again with _resume_. The page shows one self-play game per iteration with the same animations, a chart for every metric, and the training output. It also follows runs started from a terminal.               |
 
 Each room also runs on its own if you prefer:
 
@@ -86,7 +82,7 @@ It does not depend on any RL library and supports `clone()` for search. `determi
 
 ### RL interface: `labyrinth/env.py`
 
-A turn-based (AEC-style) multi-agent environment. Each call to `step` is one *phase* of a turn.
+A turn-based (AEC-style) multi-agent environment. Each call to `step` is one _phase_ of a turn.
 
 ```python
 from labyrinth import LabyrinthEnv, ObservationConfig
@@ -102,13 +98,13 @@ while True:
         break
 ```
 
-| | |
-|---|---|
-| **Actions** | `Discrete(97)` with a legality mask. `0–47` push the spare (`slot*4 + rotation`); `48–96` move the pawn (`48 + row*7 + col`). |
-| **Observations** | `{"planes", "vector", "action_mask"}`, always **ego-centric**: the observer is seat 0 and the opponents follow in turn order. The planes cover the board, treasures, pawns, homes, reachability, and the recent *trail* of each opponent, which is the public evidence of what they are chasing. |
+|                   |                                                                                                                                                                                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Actions**       | `Discrete(97)` with a legality mask. `0–47` push the spare (`slot*4 + rotation`); `48–96` move the pawn (`48 + row*7 + col`).                                                                                                                                                                                      |
+| **Observations**  | `{"planes", "vector", "action_mask"}`, always **ego-centric**: the observer is seat 0 and the opponents follow in turn order. The planes cover the board, treasures, pawns, homes, reachability, and the recent _trail_ of each opponent, which is the public evidence of what they are chasing.                   |
 | **Observability** | `"partial"` follows the official rules: you only see your own card. `"full"` shows every target, for teachers and oracles. `view_radius=k` adds fog of war around your own pawn. The tensor layout is the same in every regime, so a full-information teacher can be distilled into a partial-information student. |
-| **Rewards** | Zero-sum terminal reward (+1 for the winner, −1/(N−1) for everyone else), plus optional treasure bonuses and potential-based shaping. Truncated games are ranked by progress. |
-| **Wrappers** | PettingZoo AEC, and Gymnasium for a single agent against fixed opponents (`labyrinth/wrappers.py`). |
+| **Rewards**       | Zero-sum terminal reward (+1 for the winner, −1/(N−1) for everyone else), plus optional treasure bonuses and potential-based shaping. Truncated games are ranked by progress.                                                                                                                                      |
+| **Wrappers**      | PettingZoo AEC, and Gymnasium for a single agent against fixed opponents (`labyrinth/wrappers.py`).                                                                                                                                                                                                                |
 
 ---
 
@@ -198,4 +194,4 @@ The environment, the agent and the experiments are described in `paper/main.tex`
 
 ## Acknowledgements
 
-*Labyrinth* is a game by Max J. Kobbert, published by Ravensburger. This is an independent research project and is not affiliated with Ravensburger. The method builds on AlphaGo, AlphaZero and AlphaStar (DeepMind), information-set MCTS (Cowling et al., 2012) and Gumbel AlphaZero (Danihelka et al., 2022).
+_Labyrinth_ is a game by Max J. Kobbert, published by Ravensburger. This is an independent research project and is not affiliated with Ravensburger. The method builds on AlphaGo, AlphaZero and AlphaStar (DeepMind), information-set MCTS (Cowling et al., 2012) and Gumbel AlphaZero (Danihelka et al., 2022).
