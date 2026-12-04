@@ -63,6 +63,7 @@ class Session:
                 s["spec"] = spec
         self.agent_delay = agent_delay
         self.real_cards = real_cards
+        self.frames = []  # (id, seat, phase, action, board before the action) for animations and replays
         self.known = [0] * len(seats)  # real_cards: cards entered so far for each seat
         self.rng = np.random.default_rng(self.seed + 99)
         if real_cards:
@@ -99,11 +100,11 @@ class Session:
         with self.lock:
             s = self.env.state
             if not self.real_cards or self.known[seat] >= len(s.decks[seat]):
-                raise ValueError("le carte di questo giocatore sono già tutte inserite")
+                raise ValueError("all of this player's cards have already been entered")
             if not 0 <= card < NUM_TREASURES:
                 raise ValueError("unknown treasure")
             if any(card in s.decks[p][: self.known[p]] for p in range(s.num_players)):
-                raise ValueError("questa carta è già stata inserita: controlla la carta e riprova")
+                raise ValueError("this card has already been entered: check it and try again")
             s.decks[seat][self.known[seat]] = card
             self.known[seat] += 1
             self._refill()
@@ -118,7 +119,7 @@ class Session:
         with self.lock:
             ev = self.record["events"]
             if not ev or ev[-1]["phase"] != "card" or any(e["phase"] != "card" for e in ev):
-                raise ValueError("si può annullare solo durante la distribuzione")
+                raise ValueError("cards can only be undone while dealing")
             self.known[ev.pop()["seat"]] -= 1
             self._refill()
             self._save()
@@ -132,10 +133,14 @@ class Session:
             if seat != s.current:
                 raise ValueError("not your turn")
             if self.needs_card(seat):
-                raise ValueError("prima inserisci le carte di tutti i giocatori")
+                raise ValueError("enter every player's cards first")
             if not s.legal_action_mask()[action]:
                 raise ValueError("illegal action")
             phase = "shift" if s.phase == 0 else "move"
+            before = {k: v for k, v in s.to_dict(reveal=False).items()
+                      if k in ("board", "treasure", "spare", "spare_treasure", "pos", "last_slot", "current")}
+            self.frames = (self.frames + [{"id": len(self.record["events"]), "seat": seat,
+                                           "phase": phase, "action": int(action), "before": before}])[-6:]
             self.env.step(action)
             self.record["events"].append({
                 "seat": seat, "who": self.seats[seat]["name"], "kind": self.seats[seat]["kind"],
@@ -210,6 +215,7 @@ class Session:
             if s.done:  # reveal everything at the end
                 d["decks"] = self.record["result"]["decks"]
             d["log"] = self.record["events"][-8:]
+            d["frames"] = self.frames
             return d
 
 

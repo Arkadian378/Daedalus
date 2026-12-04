@@ -1,254 +1,647 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Labirinto contro l'IA</title>
+<title>RAVEN · Labyrinth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#16151b; --panel:#22212a; --fg:#ece8df; --muted:#9a96a3; --accent:#ffd166; }
+  :root {
+    --bg:#0e0d12; --bg2:#17151d; --panel:#1d1b24ee; --line:#ffffff14; --fg:#f1ece2; --muted:#a39fae;
+    --gold:#e8c170; --gold2:#b8893a; --danger:#ff6b6b;
+    --p0:#f2c230; --p1:#e5483f; --p2:#3d82e6; --p3:#34b257;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui, sans-serif; }
-  header { padding:10px 16px; background:var(--panel); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
-  header h1 { font-size:17px; margin:0; }
-  main { display:flex; gap:16px; padding:16px; flex-wrap:wrap; align-items:flex-start; }
-  .card { background:var(--panel); border-radius:12px; padding:14px; }
-  canvas { display:block; max-width:100%; touch-action:manipulation; }
-  button, input, select { font:inherit; background:#2e2c38; color:var(--fg); border:1px solid #4a4756; border-radius:8px; padding:6px 10px; }
-  button { cursor:pointer; } button:hover { border-color:var(--accent); }
-  button.primary { background:#3b5bdb; border-color:#3b5bdb; }
-  .muted { color:var(--muted); }
-  .dot { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:6px; vertical-align:-1px; }
-  #side { width:320px; max-width:100%; display:flex; flex-direction:column; gap:12px; }
-  .player { padding:6px 0; border-bottom:1px solid #333; }
-  .player.active { color:var(--accent); }
-  .treasures { font-size:13px; color:var(--muted); }
-  #turn { font-size:18px; font-weight:600; }
-  #secret { font-size:22px; text-align:center; padding:14px; border:2px dashed #555; border-radius:10px; }
-  #setup .row { display:flex; gap:8px; margin:6px 0; align-items:center; }
-  #banner { font-size:22px; font-weight:700; color:var(--accent); }
-  #log { font-size:12px; color:var(--muted); max-height:140px; overflow:auto; }
+  html, body { height:100%; }
+  body { margin:0; color:var(--fg); font:15px/1.5 Inter, system-ui, sans-serif; background:
+    radial-gradient(1200px 700px at 70% -10%, #3a2b5a55, transparent 60%),
+    radial-gradient(900px 600px at -10% 110%, #5a3a1f44, transparent 60%), var(--bg); overflow-x:hidden; }
+  .serif { font-family:Cinzel, Georgia, serif; letter-spacing:.06em; }
   .hidden { display:none !important; }
-  #cardpick .grid { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin-top:8px; }
-  #cardpick .grid button { font-size:22px; padding:6px 0; }
-  #cardpick .grid button:disabled { opacity:.25; cursor:default; }
+  button, input, select { font:inherit; color:var(--fg); }
+  button { cursor:pointer; border:1px solid var(--line); background:#ffffff0d; border-radius:12px; padding:9px 14px;
+    transition:transform .12s, background .2s, border-color .2s, box-shadow .2s; }
+  button:hover:not(:disabled) { background:#ffffff1a; border-color:#ffffff33; }
+  button:active:not(:disabled) { transform:translateY(1px) scale(.99); }
+  button:disabled { opacity:.35; cursor:default; }
+  .btn-gold { background:linear-gradient(180deg, #f0cd80, #c9963f); color:#1b1408; border:0; font-weight:700;
+    box-shadow:0 8px 24px #e8c17033, inset 0 1px 0 #fff6; }
+  .btn-gold:hover:not(:disabled) { background:linear-gradient(180deg, #f6d88f, #d4a24a); box-shadow:0 10px 30px #e8c17055; }
+  .muted { color:var(--muted); }
+  .dot { display:inline-block; width:12px; height:12px; border-radius:50%; flex:none; box-shadow:0 0 0 2px #0006; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:16px;
+    backdrop-filter:blur(8px); box-shadow:0 20px 50px #0007; }
+
+  /* ------------------------------------------------ menu */
+  #menu { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:28px; padding:32px 16px; }
+  .logo { text-align:center; }
+  .logo .crest { width:120px; height:120px; margin:0 auto 10px; filter:drop-shadow(0 10px 30px #e8c17044); animation:float 5s ease-in-out infinite; }
+  .logo h1 { font-size:clamp(48px, 10vw, 88px); margin:0; line-height:1; font-weight:800;
+    background:linear-gradient(180deg, #fff3d1, #e8c170 55%, #a87a2e); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .logo p { margin:8px 0 0; color:var(--muted); letter-spacing:.3em; text-transform:uppercase; font-size:12px; }
+  @keyframes float { 50% { transform:translateY(-8px) rotate(-2deg); } }
+  .menu-buttons { display:flex; flex-direction:column; gap:12px; width:min(320px, 100%); }
+  .menu-buttons button { padding:14px 18px; font-size:16px; font-weight:600; display:flex; align-items:center; gap:12px; justify-content:center; }
+  #modelinfo { font-size:12px; color:var(--muted); text-align:center; }
+
+  /* ------------------------------------------------ setup */
+  #setup { max-width:880px; margin:0 auto; padding:28px 16px 40px; }
+  .topbar { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
+  .topbar h2 { margin:0; font-size:24px; }
+  .seats { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; }
+  .seat { border-radius:16px; padding:14px; background:#ffffff08; border:1px solid var(--line); position:relative; overflow:hidden; }
+  .seat::before { content:""; position:absolute; inset:0 0 auto 0; height:4px; background:var(--c); }
+  .seat.off { opacity:.45; }
+  .seat .head { display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:13px; color:var(--muted); }
+  .seat input { width:100%; background:#0005; border:1px solid var(--line); border-radius:10px; padding:8px 10px; margin-bottom:10px; }
+  .kinds { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .kinds button { padding:7px 4px; font-size:13px; border-radius:10px; white-space:nowrap; }
+  .kinds button.on { background:var(--c); border-color:transparent; color:#111; font-weight:700; }
+  .modes { display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-top:18px; }
+  .mode { text-align:left; padding:16px; border-radius:16px; }
+  .mode b { display:block; font-size:16px; margin-bottom:4px; }
+  .mode span { color:var(--muted); font-size:13px; }
+  .mode.on { border-color:var(--gold); background:#e8c1701a; box-shadow:0 0 0 1px var(--gold) inset; }
+  .setup-foot { display:flex; align-items:center; gap:12px; margin-top:20px; flex-wrap:wrap; }
+  .setup-foot input { width:130px; background:#0005; border:1px solid var(--line); border-radius:10px; padding:8px 10px; }
+  .setup-foot .btn-gold { margin-left:auto; padding:13px 30px; font-size:17px; }
+
+  /* ------------------------------------------------ game */
+  #game { display:grid; grid-template-columns:minmax(0, 1fr) 340px; gap:18px; padding:14px 18px 24px; max-width:1240px; margin:0 auto; }
+  #game .topbar { grid-column:1 / -1; margin:0; }
+  .brand { font-size:22px; font-weight:800; background:linear-gradient(180deg, #fff3d1, #e8c170); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .topbar .spacer { flex:1; }
+  #boardwrap { position:relative; align-self:start; }
+  #board { width:100%; max-width:760px; aspect-ratio:1; display:block; margin:0 auto; border-radius:22px; touch-action:manipulation;
+    box-shadow:0 30px 80px #000a, 0 0 0 1px #ffffff12; }
+  #side { display:flex; flex-direction:column; gap:12px; }
+  #turnbox { position:relative; overflow:hidden; }
+  #turnbox::before { content:""; position:absolute; inset:0 auto 0 0; width:5px; background:var(--c, var(--gold)); }
+  #turn { font-size:20px; font-weight:700; display:flex; align-items:center; gap:10px; }
+  #hint { color:var(--muted); margin-top:4px; min-height:22px; }
+  .thinking { display:inline-flex; gap:4px; margin-left:4px; }
+  .thinking i { width:6px; height:6px; border-radius:50%; background:var(--gold); animation:blink 1.2s infinite; }
+  .thinking i:nth-child(2) { animation-delay:.2s; } .thinking i:nth-child(3) { animation-delay:.4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity:.2; } 40% { opacity:1; } }
+  #controls .row { display:flex; gap:14px; align-items:center; }
+  #spare { width:96px; height:96px; border-radius:14px; box-shadow:0 8px 20px #0008; }
+  .rotbtns { display:flex; gap:8px; margin-top:8px; }
+  .rotbtns button { font-size:20px; padding:6px 14px; }
+  .label { font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin-bottom:8px; }
+  #lastmove .what { display:flex; flex-direction:column; gap:6px; }
+  #lastmove .step { display:flex; gap:10px; align-items:center; background:#ffffff08; border-radius:12px; padding:8px 10px; }
+  #lastmove .num { width:24px; height:24px; border-radius:50%; background:var(--gold); color:#111; font-weight:700; display:grid; place-items:center; font-size:13px; flex:none; }
+  .player { display:flex; align-items:center; gap:10px; padding:10px 8px; border-radius:12px; transition:background .3s; }
+  .player.active { background:#ffffff0f; }
+  .player .name { font-weight:600; }
+  .player .kind { font-size:12px; color:var(--muted); }
+  .player .score { margin-left:auto; text-align:right; }
+  .bar { height:6px; width:90px; background:#ffffff14; border-radius:6px; overflow:hidden; margin-top:4px; }
+  .bar i { display:block; height:100%; background:var(--c); border-radius:6px; transition:width .5s; }
+  .treasures { font-size:15px; letter-spacing:2px; min-height:4px; }
+  #log { font-size:12.5px; color:var(--muted); max-height:150px; overflow:auto; display:flex; flex-direction:column; gap:3px; }
+  #secret { font-size:20px; text-align:center; padding:14px; border:1px dashed #ffffff40; border-radius:14px; margin-top:10px; }
+  #secret .big { font-size:48px; line-height:1.1; }
+
+  #cardpick .grid { display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; margin-top:10px; }
+  #cardpick .grid button { font-size:24px; padding:8px 0; border-radius:12px; }
+  #cardpick .grid button:disabled { opacity:.15; }
+  #cardstacks { margin-top:10px; font-size:14px; display:flex; flex-direction:column; gap:4px; }
+  #cardstacks div { display:flex; align-items:center; gap:8px; }
+  .progress { height:6px; border-radius:6px; background:#ffffff14; overflow:hidden; margin-top:10px; }
+  .progress i { display:block; height:100%; background:linear-gradient(90deg, var(--gold2), var(--gold)); transition:width .3s; }
+
+  /* ------------------------------------------------ overlays */
+  .overlay { position:fixed; inset:0; background:#05040acc; backdrop-filter:blur(6px); display:grid; place-items:center; z-index:20; padding:16px; animation:fade .25s; }
+  @keyframes fade { from { opacity:0; } }
+  .modal { width:min(560px, 100%); max-height:90vh; overflow:auto; animation:pop .35s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes pop { from { transform:scale(.9); opacity:0; } }
+  .modal h3 { margin:0 0 10px; font-size:26px; }
+  .modal .actions { display:flex; gap:10px; justify-content:flex-end; margin-top:18px; flex-wrap:wrap; }
+  #winmodal { text-align:center; }
+  #winmodal .trophy { font-size:72px; animation:float 3s ease-in-out infinite; }
+  .standings { text-align:left; margin-top:14px; display:flex; flex-direction:column; gap:6px; }
+  .standings div { display:flex; align-items:center; gap:10px; padding:8px 12px; border-radius:12px; background:#ffffff08; }
+  .rules li { margin-bottom:6px; }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#2a1717; border:1px solid #ff6b6b66; color:#ffd6d6;
+    padding:10px 16px; border-radius:12px; z-index:30; box-shadow:0 10px 30px #000a; animation:fade .2s; }
+  .confetti { position:fixed; top:-12px; width:10px; height:14px; z-index:25; pointer-events:none; animation:fall linear forwards; }
+  @keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
+
+  @media (max-width: 900px) {
+    #game { grid-template-columns:1fr; padding:10px 16px 24px; }
+    #gameid { display:none; }
+    #g-menu { white-space:nowrap; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>🧭 Labirinto contro l'IA</h1>
-  <span class="muted" id="agentinfo"></span>
-  <button id="newbtn">Nuova partita</button>
-  <span class="muted" id="gameid"></span>
-</header>
-<main>
-  <div class="card" id="setup">
-    <h3 style="margin-top:0">Nuova partita</h3>
-    <div id="seats"></div>
-    <div class="row"><label><input id="realcards" type="checkbox"> Carte vere (le mescolate e distribuite al tavolo,
-      poi chi distribuisce inserisce qui i mazzetti in ordine)</label></div>
-    <div class="row"><label class="muted">Seed (opzionale) <input id="seed" type="number" style="width:120px"></label></div>
-    <button class="primary" id="start">Inizia</button>
-    <p class="muted" style="max-width:420px">Si gioca a turno sullo stesso schermo. Quando tocca a te premi
-      <b>"Mostra la mia carta"</b> per vedere il tuo obiettivo (gli altri girano lo sguardo 🙂).
-      Ogni partita viene salvata nella cartella <code>games/</code>.</p>
+
+<!-- ============================================================ MENU -->
+<section id="menu">
+  <div class="logo">
+    <svg class="crest" viewBox="0 0 120 120" aria-hidden="true">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3d1"/><stop offset=".6" stop-color="#e8c170"/><stop offset="1" stop-color="#9c6f27"/></linearGradient></defs>
+      <rect x="8" y="8" width="104" height="104" rx="22" fill="#1b1922" stroke="url(#g)" stroke-width="3"/>
+      <path d="M30 30h20v20H30zM70 30h20v20H70zM30 70h20v20H30z" fill="none" stroke="#e8c17055" stroke-width="2"/>
+      <path d="M26 74c10-4 18-16 26-28 6-9 14-16 26-16 8 0 13 4 16 8l-8 3c4 3 6 7 6 12-6-3-11-3-16 0-6 8-10 18-20 24-8 5-20 6-30-3z" fill="url(#g)"/>
+      <circle cx="80" cy="38" r="2.6" fill="#1b1922"/>
+    </svg>
+    <h1 class="serif">RAVEN</h1>
+    <p>Labyrinth · 4 players</p>
   </div>
-  <div class="card hidden" id="boardcard"><canvas id="board" width="640" height="640"></canvas></div>
-  <div id="side" class="hidden">
-    <div class="card">
+  <div class="menu-buttons">
+    <button class="btn-gold" id="m-new">⚔ New game</button>
+    <button id="m-continue" class="hidden">▶ Continue</button>
+    <button id="m-rules">📜 How to play</button>
+  </div>
+  <div id="modelinfo"></div>
+</section>
+
+<!-- ============================================================ SETUP -->
+<section id="setup" class="hidden">
+  <div class="topbar">
+    <button id="s-back">←</button>
+    <h2 class="serif">New game</h2>
+  </div>
+  <div class="label">Players</div>
+  <div class="seats" id="seats"></div>
+  <div class="label" style="margin-top:22px">Treasure cards</div>
+  <div class="modes">
+    <button class="mode on" data-mode="screen"><b>📱 On screen</b>
+      <span>The simulator shuffles the cards. On your turn press “Show my card” while the others look away.</span></button>
+    <button class="mode" data-mode="real"><b>🃏 Real cards at the table</b>
+      <span>Shuffle and deal the real cards, then enter each stack in order. A card is shown only once it is collected.</span></button>
+  </div>
+  <div class="setup-foot">
+    <label class="muted">Seed <input id="seed" type="number" placeholder="random"></label>
+    <button class="btn-gold" id="start">Start ▶</button>
+  </div>
+</section>
+
+<!-- ============================================================ GAME -->
+<section id="game" class="hidden">
+  <div class="topbar">
+    <button id="g-menu">☰ Menu</button>
+    <span class="brand serif">RAVEN</span>
+    <span class="spacer"></span>
+    <span class="muted" id="gameid" style="font-size:12px"></span>
+  </div>
+  <div id="boardwrap"><canvas id="board"></canvas></div>
+  <div id="side">
+    <div class="panel" id="turnbox">
       <div id="turn"></div>
-      <div id="hint" class="muted"></div>
-      <div id="banner"></div>
+      <div id="hint"></div>
+      <button id="replay" class="hidden" style="margin-top:10px; width:100%">⟲ Replay previous move</button>
     </div>
-    <div class="card" id="controls">
-      <div style="display:flex; gap:14px; align-items:center">
-        <canvas id="spare" width="96" height="96"></canvas>
+    <div class="panel hidden" id="cardpick">
+      <div class="label">Dealing the cards</div>
+      <div id="cardpickmsg"></div>
+      <div class="progress"><i id="dealbar"></i></div>
+      <div class="grid" id="cardgrid"></div>
+      <div id="cardstacks"></div>
+      <button id="cardundo" style="width:100%; margin-top:10px">↶ Undo last card</button>
+    </div>
+    <div class="panel hidden" id="controls">
+      <div class="label">Spare tile</div>
+      <div class="row">
+        <canvas id="spare"></canvas>
         <div>
-          <div class="muted">Tessera libera</div>
-          <button id="rotl">⟲</button> <button id="rotr">⟳ ruota (R)</button>
+          <div class="rotbtns"><button id="rotl" title="Rotate left">⟲</button><button id="rotr" title="Rotate right (R)">⟳</button></div>
+          <div class="muted" style="font-size:12px; margin-top:6px">Press R to rotate</div>
         </div>
       </div>
     </div>
-    <div class="card hidden" id="cardpick">
-      <div id="cardpickmsg"></div>
-      <div class="grid" id="cardgrid"></div>
-      <div class="muted" id="cardsel" style="margin-top:8px"></div>
-      <div id="cardstacks" style="margin-top:8px; font-size:14px"></div>
-      <button id="cardundo" style="width:100%; margin-top:6px">↶ Annulla l'ultima carta</button>
-    </div>
-    <div class="card" id="revealcard">
-      <button id="reveal" class="primary" style="width:100%">👁 Mostra la mia carta</button>
+    <div class="panel hidden" id="revealcard">
+      <button id="reveal" class="btn-gold" style="width:100%">👁 Show my card</button>
       <div id="secret" class="hidden"></div>
     </div>
-    <div class="card" id="players"></div>
-    <div class="card"><div class="muted">Ultime mosse</div><div id="log"></div></div>
+    <div class="panel hidden" id="lastmove">
+      <div class="label" id="lastmovetitle">Last move</div>
+      <div class="what" id="lastmovewhat"></div>
+    </div>
+    <div class="panel" id="players"></div>
+    <div class="panel"><div class="label">History</div><div id="log"></div></div>
   </div>
-</main>
+</section>
+
+<!-- ============================================================ OVERLAYS -->
+<div class="overlay hidden" id="rules">
+  <div class="panel modal">
+    <h3 class="serif">How to play</h3>
+    <ol class="rules">
+      <li><b>Insert the spare tile.</b> Rotate it and push it in from one of the arrows. You cannot undo the previous player's push (the dimmed arrow).</li>
+      <li><b>Move your pawn</b> to any reachable (highlighted) square, or stay where you are.</li>
+      <li><b>Collect the treasure</b> on your card by stopping on it: passing over it is not enough.</li>
+      <li>After your last card <b>return to your starting square</b>: the first to get home wins.</li>
+    </ol>
+    <p class="muted">Playing with the real board? When RAVEN moves, read the “Last move” panel: the inserted tile and the destination square are also highlighted on the board, so you can repeat them at the table.</p>
+    <div class="actions"><button class="btn-gold" data-close>Got it</button></div>
+  </div>
+</div>
+<div class="overlay hidden" id="confirmnew">
+  <div class="panel modal">
+    <h3 class="serif">Back to the menu?</h3>
+    <p class="muted">The current game stays saved: resume it with “Continue”.</p>
+    <div class="actions"><button data-close>Stay</button><button class="btn-gold" id="tomenu">Menu</button></div>
+  </div>
+</div>
+<div class="overlay hidden" id="win">
+  <div class="panel modal" id="winmodal">
+    <div class="trophy">🏆</div>
+    <h3 class="serif" id="wintitle"></h3>
+    <div class="muted" id="winsub"></div>
+    <div class="standings" id="standings"></div>
+    <div class="actions" style="justify-content:center">
+      <button data-close>View board</button><button class="btn-gold" id="again">New game</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="hidden"></div>
+
 <script>
-const COLORS = ["#e6b414", "#dc322f", "#266ed2", "#28a046"];
-const CNAMES = ["Giallo", "Rosso", "Blu", "Verde"];
+const COLORS = ["#f2c230", "#e5483f", "#3d82e6", "#34b257"];
+const CNAMES = ["Yellow", "Red", "Blue", "Green"];
 const EMOJI = ["📖","💰","🗺️","👑","🗝️","💀","💍","🧰","💎","🗡️","🕯️","⛑️","🧞","🦇","🐉","👻","🧙‍♀️","🧔","🦉","🐀","🦋","🕷️","🦎","🪲"];
-const IT = ["libro","borsa di monete","mappa","corona","chiavi","teschio","anello","forziere","smeraldo","spada","candelabro","elmo",
-            "genio","pipistrello","drago","fantasma","maga","nano","gufo","topo","falena","ragno","lucertola","scarabeo"];
+const IT = ["book","bag of coins","map","crown","keys","skull","ring","treasure chest","emerald","sword","candelabra","helmet",
+            "genie","bat","dragon","ghost","sorceress","dwarf","owl","rat","moth","spider","lizard","beetle"];
+const KINDS = [["human", "👤 Human"], ["agent", "🐦‍⬛ RAVEN"], ["greedy", "🎯 Greedy"], ["random", "🎲 Random"]];
+const KLABEL = { human: "Human", agent: "RAVEN", greedy: "Greedy", random: "Random" };
 const $ = id => document.getElementById(id);
-let G = null, rot = 0, revealed = false, revealSeat = -1, hover = null, lastTurnKey = "";
-const M = 48, S = (640 - 2 * M) / 7;
+let G = null, AGENT = "", rot = 0, revealed = false, revealSeat = -1, hover = null, view = "menu", winShown = "";
+const W = 640, M = 50, S = (W - 2 * M) / 7;
+
+// ---------------------------------------------------------------- navigation
+function show(v) {
+  view = v;
+  for (const id of ["menu", "setup", "game"]) $(id).classList.toggle("hidden", id !== v);
+  if (v === "game") { resizeCanvas(); draw(); panel(); }
+}
+function overlay(id, on) { $(id).classList.toggle("hidden", !on); }
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => b.closest(".overlay").classList.add("hidden"));
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add("hidden"), 3200); }
+$("m-new").onclick = () => show("setup");
+$("m-continue").onclick = () => show("game");
+$("m-rules").onclick = () => overlay("rules", true);
+$("s-back").onclick = () => show("menu");
+$("g-menu").onclick = () => (G && G.winner < 0) ? overlay("confirmnew", true) : show("menu");
+$("tomenu").onclick = () => { overlay("confirmnew", false); show("menu"); };
+$("again").onclick = () => { overlay("win", false); show("setup"); };
 
 // ---------------------------------------------------------------- setup
-const DEFAULT = [["Tu", "human"], ["IA 1", "agent"], ["IA 2", "agent"], ["IA 3", "agent"]];
-$("seats").innerHTML = DEFAULT.map(([n, k], i) => `
-  <div class="row"><span class="dot" style="background:${COLORS[i]}"></span>
-  <input id="name${i}" value="${n}" style="width:130px">
-  <select id="kind${i}"><option value="human">Umano</option><option value="agent">IA (agente)</option>
-  <option value="greedy">Greedy</option><option value="random">Random</option><option value="none">— vuoto —</option></select></div>`).join("");
-DEFAULT.forEach(([n, k], i) => $("kind" + i).value = k);
-$("start").onclick = async () => {
-  const seats = [0, 1, 2, 3].map(i => ({ name: $("name" + i).value, kind: $("kind" + i).value })).filter(s => s.kind !== "none");
-  const body = { seats, real_cards: $("realcards").checked }; if ($("seed").value) body.seed = +$("seed").value;
-  const r = await fetch("/api/new", { method: "POST", body: JSON.stringify(body) });
-  if (!r.ok) { alert((await r.json()).error); return; }
-  showGame(true); rot = 0; revealed = false;
-};
-$("newbtn").onclick = () => showGame(false);
-function showGame(on) {
-  $("setup").classList.toggle("hidden", on);
-  $("boardcard").classList.toggle("hidden", !on); $("side").classList.toggle("hidden", !on);
+const seatState = [["You", "human"], ["RAVEN I", "agent"], ["RAVEN II", "agent"], ["RAVEN III", "agent"]].map(([n, k]) => ({ name: n, kind: k, on: true }));
+function renderSeats() {
+  $("seats").innerHTML = seatState.map((s, i) => `
+    <div class="seat ${s.on ? "" : "off"}" style="--c:${COLORS[i]}">
+      <div class="head"><span class="dot" style="background:${COLORS[i]}"></span>${CNAMES[i]}
+        <label style="margin-left:auto; display:flex; gap:6px; align-items:center">${i >= 2 ? `<input type="checkbox" data-on="${i}" ${s.on ? "checked" : ""} style="width:auto; margin:0">playing` : ""}</label></div>
+      <input data-name="${i}" value="${s.name}" maxlength="24" ${s.on ? "" : "disabled"}>
+      <div class="kinds">${KINDS.map(([k, l]) => `<button data-seat="${i}" data-kind="${k}" class="${s.kind === k ? "on" : ""}" ${s.on ? "" : "disabled"}>${l}</button>`).join("")}</div>
+    </div>`).join("");
 }
+$("seats").onclick = e => {
+  const b = e.target.closest("button[data-kind]"); if (!b) return;
+  const s = seatState[+b.dataset.seat], old = s.kind; s.kind = b.dataset.kind;
+  if (old !== s.kind && (s.name.startsWith(KLABEL[old]) || /^RAVEN/.test(s.name) || s.name === "You" || /^Player \d$/.test(s.name))) s.name = defaultName(+b.dataset.seat);
+  renderSeats();
+};
+$("seats").oninput = e => { const i = e.target.dataset.name; if (i !== undefined) seatState[+i].name = e.target.value; };
+$("seats").onchange = e => { const i = e.target.dataset.on; if (i !== undefined) { seatState[+i].on = e.target.checked; renderSeats(); } };
+function defaultName(i) {
+  const s = seatState[i];
+  if (s.kind === "human") return i === 0 ? "You" : `Player ${i + 1}`;
+  if (s.kind === "agent") { const n = seatState.slice(0, i + 1).filter(x => x.kind === "agent").length; return "RAVEN " + ["I", "II", "III", "IV"][n - 1]; }
+  return `${KLABEL[s.kind]} ${CNAMES[i]}`;
+}
+renderSeats();
+let mode = "screen";
+document.querySelectorAll(".mode").forEach(b => b.onclick = () => {
+  mode = b.dataset.mode; document.querySelectorAll(".mode").forEach(x => x.classList.toggle("on", x === b)); });
+$("start").onclick = async () => {
+  const seats = seatState.filter(s => s.on).map(s => ({ name: s.name.trim() || KLABEL[s.kind], kind: s.kind }));
+  const body = { seats, real_cards: mode === "real" }; if ($("seed").value) body.seed = +$("seed").value;
+  $("start").disabled = true; $("start").textContent = "Building the labyrinth…";
+  try {
+    const r = await fetch("/api/new", { method: "POST", body: JSON.stringify(body) });
+    if (!r.ok) { toast((await r.json()).error); return; }
+    rot = 0; revealed = false; winShown = ""; Q.length = 0; A = null; seenFrame = null; await poll(); show("game");
+  } finally { $("start").disabled = false; $("start").textContent = "Start ▶"; }
+};
 
-// ---------------------------------------------------------------- tiles
+// ---------------------------------------------------------------- canvas
+const board = $("board"), spare = $("spare");
+function resizeCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const px = Math.round((board.clientWidth || W) * dpr);
+  if (board.width !== px) { board.width = px; board.height = px; }
+  if (spare.width !== Math.round(96 * dpr)) { spare.width = spare.height = Math.round(96 * dpr); }
+}
+window.addEventListener("resize", () => { resizeCanvas(); draw(); });
 const rotMask = (m, k) => { for (let i = 0; i < ((k % 4) + 4) % 4; i++) m = ((m << 1) | (m >> 3)) & 15; return m; };
-function drawTile(ctx, x, y, s, mask, t, collected) {
-  ctx.fillStyle = "#5a4634"; ctx.fillRect(x, y, s, s);
-  const w = s / 3; ctx.fillStyle = "#ece0c4";
-  ctx.fillRect(x + w, y + w, w, w);
-  if (mask & 1) ctx.fillRect(x + w, y, w, w + 1);
-  if (mask & 2) ctx.fillRect(x + 2 * w - 1, y + w, w + 1, w);
-  if (mask & 4) ctx.fillRect(x + w, y + 2 * w - 1, w, w + 1);
-  if (mask & 8) ctx.fillRect(x, y + w, w + 1, w);
-  ctx.strokeStyle = "#00000066"; ctx.strokeRect(x + .5, y + .5, s - 1, s - 1);
+const isFixed = (r, c) => r % 2 === 0 && c % 2 === 0;
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function drawTile(ctx, x, y, s, mask, t, collected, fixed) {
+  const g = 1.6, rad = s * 0.12;
+  // stone wall
+  const wall = ctx.createLinearGradient(x, y, x + s, y + s);
+  wall.addColorStop(0, fixed ? "#4a3d2c" : "#3d3326"); wall.addColorStop(1, fixed ? "#2f261b" : "#271f16");
+  ctx.fillStyle = wall; rr(ctx, x + g, y + g, s - 2 * g, s - 2 * g, rad); ctx.fill();
+  // path
+  const w = s / 3, p = ctx.createLinearGradient(x, y, x, y + s);
+  p.addColorStop(0, "#f4e7c8"); p.addColorStop(1, "#dcc79c");
+  ctx.fillStyle = p;
+  ctx.save(); rr(ctx, x + g, y + g, s - 2 * g, s - 2 * g, rad); ctx.clip();
+  rr(ctx, x + w, y + w, w, w, w * 0.25); ctx.fill();
+  if (mask & 1) ctx.fillRect(x + w, y, w, w + 2);
+  if (mask & 2) ctx.fillRect(x + 2 * w - 2, y + w, w + 2, w);
+  if (mask & 4) ctx.fillRect(x + w, y + 2 * w - 2, w, w + 2);
+  if (mask & 8) ctx.fillRect(x, y + w, w + 2, w);
+  ctx.restore();
+  ctx.strokeStyle = fixed ? "#e8c17040" : "#00000055"; ctx.lineWidth = 1;
+  rr(ctx, x + g + .5, y + g + .5, s - 2 * g - 1, s - 2 * g - 1, rad); ctx.stroke();
+  if (fixed) { ctx.fillStyle = "#e8c17066"; for (const [a, b] of [[.13, .13], [.87, .13], [.13, .87], [.87, .87]]) { ctx.beginPath(); ctx.arc(x + a * s, y + b * s, s * .025, 0, 7); ctx.fill(); } }
   if (t >= 0) {
-    ctx.globalAlpha = collected ? 0.3 : 1;
-    ctx.font = `${Math.round(w * 0.9)}px serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.globalAlpha = collected ? 0.22 : 1;
+    ctx.font = `${Math.round(w * 0.82)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#000";
     ctx.fillText(EMOJI[t], x + s / 2, y + s / 2 + 1); ctx.globalAlpha = 1;
-    ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
   }
 }
+function slotCell(k) { const side = Math.floor(k / 3), line = [1, 3, 5][k % 3]; return [[0, line], [line, 6], [6, line], [line, 0]][side]; }
 function slotPos(k) {
   const side = Math.floor(k / 3), line = [1, 3, 5][k % 3], mid = M + line * S + S / 2;
-  return [[mid, M / 2], [640 - M / 2, mid], [mid, 640 - M / 2], [M / 2, mid]][side];
+  return [[mid, M / 2], [W - M / 2, mid], [mid, W - M / 2], [M / 2, mid]][side];
+}
+// ---------------------------------------------------------------- animations
+// Every action comes from the server with the board as it was just before it, so the
+// client can replay it smoothly: the pushed line slides by one tile, and a moving pawn
+// walks cell by cell along the shortest corridor path.
+const POFF = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+const pawnXY = (p, r, c) => [M + c * S + S / 2 + POFF[p][0] * S / 5.2, M + r * S + S / 2 + POFF[p][1] * S / 5.2];
+const SIDE_DIR = [[1, 0], [0, -1], [-1, 0], [0, 1]];  // where the tiles go when pushed from top/right/bottom/left
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const clone = o => JSON.parse(JSON.stringify(o));
+let A = null, replaying = false, seenFrame = null;
+const Q = [];
+function applyShift(st, slot, r) {
+  const s = clone(st), side = Math.floor(slot / 3), line = [1, 3, 5][slot % 3], [dr, dc] = SIDE_DIR[side];
+  const cells = [...Array(7).keys()].map(i => side % 2 === 0 ? [i, line] : [line, i]);
+  const ord = (dr + dc > 0) ? cells : cells.slice().reverse();            // from the inserting end to the far end
+  const ej = ord[6], ejTile = st.board[ej[0]][ej[1]], ejT = st.treasure[ej[0]][ej[1]];
+  for (let i = 6; i > 0; i--) { const [r1, c1] = ord[i], [r0, c0] = ord[i - 1];
+    s.board[r1][c1] = st.board[r0][c0]; s.treasure[r1][c1] = st.treasure[r0][c0]; }
+  s.board[ord[0][0]][ord[0][1]] = rotMask(st.spare, r); s.treasure[ord[0][0]][ord[0][1]] = st.spare_treasure;
+  s.spare = ejTile; s.spare_treasure = ejT; s.last_slot = slot;
+  s.pos = st.pos.map(([pr, pc]) => side % 2 === 0 ? (pc === line ? [(pr + dr + 7) % 7, pc] : [pr, pc]) : (pr === line ? [pr, (pc + dc + 7) % 7] : [pr, pc]));
+  return s;
+}
+function pathTo(board, [r0, c0], dest) {
+  const D = [[-1, 0, 1, 4], [0, 1, 2, 8], [1, 0, 4, 1], [0, -1, 8, 2]], prev = new Map(), key = (r, c) => r * 7 + c, q = [[r0, c0]];
+  prev.set(key(r0, c0), null);
+  while (q.length) { const [r, c] = q.shift(); if (key(r, c) === dest) break;
+    for (const [dr, dc, a, b] of D) { const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr > 6 || nc < 0 || nc > 6 || prev.has(key(nr, nc))) continue;
+      if ((board[r][c] & a) && (board[nr][nc] & b)) { prev.set(key(nr, nc), key(r, c)); q.push([nr, nc]); } } }
+  const path = []; for (let k = dest; k !== null && k !== undefined; k = prev.get(k)) path.unshift([Math.floor(k / 7), k % 7]);
+  return path.length && path[0][0] === r0 && path[0][1] === c0 ? path : [[r0, c0], [Math.floor(dest / 7), dest % 7]];
+}
+function nextAnim() {
+  A = null;
+  const f = Q.shift();
+  if (!f) { replaying = false; panel(); return; }
+  const st = clone(f.before);
+  if (f.phase === "shift") A = { kind: "shift", seat: f.seat, st, slot: Math.floor(f.action / 4), rot: f.action % 4,
+                                 after: applyShift(st, Math.floor(f.action / 4), f.action % 4), t0: performance.now(), dur: 650 };
+  else { const path = pathTo(st.board, st.pos[f.seat], f.action - 48);
+    A = { kind: "move", seat: f.seat, st, path, t0: performance.now(), dur: Math.max(300, 170 * (path.length - 1)) }; }
+}
+function enqueue(frames) { Q.push(...frames); if (!A) nextAnim(); requestAnimationFrame(draw); }
+function busy() { return !!A || Q.length > 0; }
+function replayLastTurn() {
+  const F = (G && G.frames) || [];
+  let i = -1;
+  for (let k = F.length - 1; k >= 0; k--) if (F[k].phase === "move") { i = k; break; }
+  if (i < 0) return;
+  if (i > 0 && F[i - 1].phase === "shift" && F[i - 1].seat === F[i].seat) i--;
+  Q.length = 0; A = null; replaying = true; enqueue(F.slice(i)); panel();
 }
 
-// ---------------------------------------------------------------- render
-function myTurn() { return G && G.winner < 0 && G.seats[G.current].kind === "human" && !G.dealing; }
+function lastAgentMove() {
+  const log = (G.log || []).filter(e => e.phase !== "card");
+  for (let i = log.length - 1; i >= 0; i--) {
+    const e = log[i];
+    if (e.kind === "human") return null;
+    if (e.phase === "move") { const sh = log[i - 1]; return { seat: e.seat, who: e.who, shift: sh && sh.seat === e.seat ? sh.action : null, cell: e.action - 48 }; }
+    if (e.phase === "shift") return { seat: e.seat, who: e.who, shift: e.action, cell: null };
+  }
+  return null;
+}
+
 function draw() {
-  if (!G) return;
-  const ctx = $("board").getContext("2d");
-  ctx.fillStyle = "#16151b"; ctx.fillRect(0, 0, 640, 640);
+  if (!G || view !== "game") return;
+  resizeCanvas();
+  const ctx = board.getContext("2d"), k = board.width / W;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  // frame
+  const bg = ctx.createRadialGradient(W / 2, W / 2, 60, W / 2, W / 2, W * .75);
+  bg.addColorStop(0, "#2a2433"); bg.addColorStop(1, "#141119");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, W);
+  ctx.strokeStyle = "#e8c17033"; ctx.lineWidth = 2; rr(ctx, M - 8, M - 8, W - 2 * M + 16, W - 2 * M + 16, 16); ctx.stroke();
   const col = new Set(G.collected || []);
-  const target = revealed && G.my_target ? G.my_target.id : null;
-  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
-    const t = G.treasure[r][c];
-    drawTile(ctx, M + c * S, M + r * S, S, G.board[r][c], t, col.has(t));
-    if (target !== null && target >= 0 && t === target) {
-      ctx.lineWidth = 5; ctx.strokeStyle = COLORS[G.current]; ctx.strokeRect(M + c * S + 3, M + r * S + 3, S - 6, S - 6); ctx.lineWidth = 1; }
+  const now = performance.now();
+  if (A && now - A.t0 >= A.dur) nextAnim();
+  const R = A ? A.st : G, e = A ? ease(Math.min(1, (now - A.t0) / A.dur)) : 1;
+  const target = revealed && G.my_target && !A ? G.my_target.id : null;
+  const lm = A ? null : lastAgentMove();
+  let onLine = () => false, off = [0, 0];
+  if (A && A.kind === "shift") { const side = Math.floor(A.slot / 3), line = [1, 3, 5][A.slot % 3]; off = SIDE_DIR[side];
+    onLine = (r, c) => side % 2 === 0 ? c === line : r === line; }
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (!onLine(r, c)) {
+    const t = R.treasure[r][c];
+    drawTile(ctx, M + c * S, M + r * S, S, R.board[r][c], t, col.has(t), isFixed(r, c));
   }
-  G.home.forEach(([r, c], p) => { ctx.setLineDash([5, 4]); ctx.lineWidth = 2; ctx.strokeStyle = COLORS[p];
-    ctx.strokeRect(M + c * S + 7, M + r * S + 7, S - 14, S - 14); ctx.setLineDash([]); ctx.lineWidth = 1; });
-  if (target === -1) { const [r, c] = G.home[G.current]; ctx.lineWidth = 5; ctx.strokeStyle = COLORS[G.current];
-    ctx.strokeRect(M + c * S + 3, M + r * S + 3, S - 6, S - 6); ctx.lineWidth = 1; }
-  // reachable cells (move phase)
-  if (G.reachable && myTurn()) {
-    ctx.fillStyle = "rgba(255,209,102,0.28)";
-    for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (G.reachable[r][c]) ctx.fillRect(M + c * S + 2, M + r * S + 2, S - 4, S - 4);
+  if (A && A.kind === "shift") {   // the pushed line slides; the spare comes in and the far tile leaves
+    ctx.save(); rr(ctx, M - 46, M - 46, W - 2 * M + 92, W - 2 * M + 92, 18); ctx.clip();
+    const [dr, dc] = off, [ir, ic] = slotCell(A.slot);
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (onLine(r, c)) {
+      const t = R.treasure[r][c], far = (r + dr < 0 || r + dr > 6 || c + dc < 0 || c + dc > 6);
+      ctx.globalAlpha = far ? 1 - e : 1;
+      drawTile(ctx, M + (c + e * dc) * S, M + (r + e * dr) * S, S, R.board[r][c], t, col.has(t), false);
+    }
+    ctx.globalAlpha = Math.min(1, .35 + e);
+    drawTile(ctx, M + (ic - dc + e * dc) * S, M + (ir - dr + e * dr) * S, S, rotMask(R.spare, A.rot), R.spare_treasure, col.has(R.spare_treasure), false);
+    ctx.restore(); ctx.globalAlpha = 1;
   }
-  // slots
-  const forb = G.last_slot >= 0 ? (G.last_slot + 6) % 12 : -1;
-  for (let k = 0; k < 12; k++) {
-    const [x, y] = slotPos(k), side = Math.floor(k / 3);
-    const can = G.phase === 0 && myTurn() && k !== forb;
-    ctx.save(); ctx.translate(x, y); ctx.rotate([0, Math.PI / 2, Math.PI, -Math.PI / 2][side]);
-    ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(-11, -8); ctx.lineTo(11, -8); ctx.closePath();
-    ctx.fillStyle = k === forb ? "#3a3a3a" : (hover === "s" + k && can) ? "#ffd166" : k === G.last_slot ? "#b08a3a" : can ? "#ddd" : "#777";
+  const ring = (r, c, color, w = 4, dash) => { ctx.save(); ctx.lineWidth = w; ctx.strokeStyle = color; if (dash) ctx.setLineDash(dash);
+    rr(ctx, M + c * S + 4, M + r * S + 4, S - 8, S - 8, 10); ctx.stroke(); ctx.restore(); };
+  G.home.forEach(([r, c], p) => ring(r, c, COLORS[p] + "cc", 2.5, [6, 5]));
+  // the agent's last move, to copy on the real board
+  {
+    if (lm && lm.shift !== null) { const k2 = Math.floor(lm.shift / 4), [r, c] = slotCell(k2);
+      ctx.save(); ctx.strokeStyle = COLORS[lm.seat]; ctx.shadowColor = COLORS[lm.seat]; ctx.shadowBlur = 16; ctx.lineWidth = 3;
+      rr(ctx, M + c * S + 4, M + r * S + 4, S - 8, S - 8, 10); ctx.stroke(); ctx.restore(); ring(r, c, COLORS[lm.seat], 3); }
+    if (lm && lm.cell !== null) { const r = Math.floor(lm.cell / 7), c = lm.cell % 7; ring(r, c, "#ffffff", 3, [4, 4]); }
+  }
+  if (target !== null) {
+    const pulse = 3 + 2 * Math.sin(performance.now() / 200);
+    if (target >= 0) { for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (R.treasure[r][c] === target) ring(r, c, COLORS[G.current], pulse + 2); }
+    else { const [r, c] = G.home[G.current]; ring(r, c, COLORS[G.current], pulse + 2); }
+  }
+  if (G.reachable && myTurn() && !A) {
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if (G.reachable[r][c]) {
+      ctx.fillStyle = hover === "c" + (r * 7 + c) ? "rgba(232,193,112,0.45)" : "rgba(232,193,112,0.2)";
+      rr(ctx, M + c * S + 3, M + r * S + 3, S - 6, S - 6, 10); ctx.fill(); }
+  }
+  // arrows
+  const lastSlot = A ? (A.kind === "shift" ? A.slot : A.st.last_slot) : G.last_slot;
+  const forb = lastSlot >= 0 ? (lastSlot + 6) % 12 : -1;
+  for (let k2 = 0; k2 < 12; k2++) {
+    const [x, y] = slotPos(k2), side = Math.floor(k2 / 3);
+    const can = G.phase === 0 && myTurn() && k2 !== forb, hot = hover === "s" + k2 && can;
+    ctx.save(); ctx.translate(x, y); ctx.rotate([0, Math.PI / 2, Math.PI, -Math.PI / 2][side]); if (hot) ctx.scale(1.25, 1.25);
+    ctx.beginPath(); ctx.moveTo(0, 12); ctx.lineTo(-12, -8); ctx.quadraticCurveTo(0, -3, 12, -8); ctx.closePath();
+    ctx.fillStyle = k2 === forb ? "#ffffff14" : hot ? "#f6d88f" : k2 === lastSlot ? "#b8893a" : can ? "#e9e2d2" : "#ffffff40";
+    if (can) { ctx.shadowColor = "#e8c170"; ctx.shadowBlur = hot ? 16 : 6; }
     ctx.fill(); ctx.restore();
   }
-  // ghost of the spare tile next to the hovered slot
-  if (hover && hover[0] === "s" && G.phase === 0 && myTurn()) {
-    const k = +hover.slice(1), side = Math.floor(k / 3), line = [1, 3, 5][k % 3];
-    const [gx, gy] = [[M + line * S, M - S + 6], [640 - M - 6, M + line * S], [M + line * S, 640 - M - 6], [M - S + 6, M + line * S]][side];
-    ctx.globalAlpha = 0.55; drawTile(ctx, gx, gy, S, rotMask(G.spare, rot), G.spare_treasure, false); ctx.globalAlpha = 1;
+  if (hover && hover[0] === "s" && G.phase === 0 && myTurn() && +hover.slice(1) !== forb) {
+    const k2 = +hover.slice(1), side = Math.floor(k2 / 3), line = [1, 3, 5][k2 % 3];
+    const [gx, gy] = [[M + line * S, M - S + 4], [W - M - 4, M + line * S], [M + line * S, W - M - 4], [M - S + 4, M + line * S]][side];
+    ctx.globalAlpha = 0.6; drawTile(ctx, gx, gy, S, rotMask(G.spare, rot), G.spare_treasure, false, false); ctx.globalAlpha = 1;
   }
   // pawns
-  const offs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  G.pos.forEach(([r, c], p) => {
-    const x = M + c * S + S / 2 + offs[p][0] * S / 5.5, y = M + r * S + S / 2 + offs[p][1] * S / 5.5;
-    ctx.beginPath(); ctx.arc(x, y, S / 7, 0, 7); ctx.fillStyle = COLORS[p]; ctx.fill();
-    ctx.lineWidth = p === G.current ? 3 : 1.5; ctx.strokeStyle = p === G.current ? "#fff" : "#000"; ctx.stroke(); ctx.lineWidth = 1;
+  let moving = !!A;
+  R.pos.forEach(([pr, pc], p) => {
+    let [x, y] = pawnXY(p, pr, pc), lift = 0;
+    if (A && A.kind === "shift") { const [ar, ac] = A.after.pos[p];
+      if (onLine(pr, pc)) { [x, y] = pawnXY(p, ar, ac); x -= (1 - e) * off[1] * S; y -= (1 - e) * off[0] * S; } }
+    if (A && A.kind === "move" && p === A.seat) {
+      const n = A.path.length - 1, u = e * n, i = Math.min(n - 1, Math.floor(u)), f = n ? u - i : 0;
+      const [r0, c0] = A.path[Math.max(0, i)], [r1, c1] = A.path[Math.min(n, i + 1)];
+      const [x0, y0] = pawnXY(p, r0, c0), [x1, y1] = pawnXY(p, r1, c1);
+      x = x0 + (x1 - x0) * f; y = y0 + (y1 - y0) * f; lift = n ? Math.sin(Math.PI * f) * 6 : 0;
+    }
+    y -= lift;
+    const rad = S / 6.2;
+    ctx.save(); ctx.shadowColor = "#000c"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+    const g = ctx.createRadialGradient(x - rad * .35, y - rad * .4, rad * .1, x, y, rad);
+    g.addColorStop(0, "#ffffffcc"); g.addColorStop(.25, COLORS[p]); g.addColorStop(1, shade(COLORS[p], -.45));
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fillStyle = g; ctx.fill(); ctx.restore();
+    if (p === (A ? A.seat : G.current) && G.winner < 0) { ctx.beginPath(); ctx.arc(x, y, rad + 4 + Math.sin(performance.now() / 180) * 1.5, 0, 7);
+      ctx.strokeStyle = "#ffffffcc"; ctx.lineWidth = 2; ctx.stroke(); moving = true; }
   });
-  // spare
-  const sc = $("spare").getContext("2d"); sc.clearRect(0, 0, 96, 96);
-  drawTile(sc, 0, 0, 96, rotMask(G.spare, myTurn() && G.phase === 0 ? rot : 0), G.spare_treasure, col.has(G.spare_treasure));
+  // spare tile
+  const sc = spare.getContext("2d"), ks = spare.width / 96; sc.setTransform(ks, 0, 0, ks, 0, 0); sc.clearRect(0, 0, 96, 96);
+  const sp = A && A.kind === "shift" ? A.after : R;
+  drawTile(sc, 0, 0, 96, rotMask(sp.spare, myTurn() && G.phase === 0 ? rot : 0), sp.spare_treasure, col.has(sp.spare_treasure), false);
+  if (replaying) { ctx.save(); ctx.fillStyle = "#000a"; rr(ctx, W / 2 - 62, 6, 124, 26, 13); ctx.fill();
+    ctx.fillStyle = "#e8c170"; ctx.font = "600 12px Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("⟲ REPLAY", W / 2, 19); ctx.restore(); }
+  if (moving || target !== null) requestAnimationFrame(draw);
 }
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16), ch = s => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * (1 + f))));
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`; }
+
+// ---------------------------------------------------------------- panels
+function myTurn() { return G && G.winner < 0 && G.seats[G.current].kind === "human" && !G.dealing && !busy(); }
+const sideName = ["top", "right", "bottom", "left"];
+const rcName = (r, c) => `row ${r + 1}, column ${c + 1}`;
 
 $("cardgrid").innerHTML = IT.map((n, t) => `<button data-t="${t}" title="${n}">${EMOJI[t]}</button>`).join("");
 $("cardgrid").onclick = async ev => {
   const b = ev.target.closest("button"); if (!b || b.disabled || !G.dealing) return;
   const r = await fetch("/api/card", { method: "POST", body: JSON.stringify({ seat: G.dealing.seat, card: +b.dataset.t }) });
-  $("cardsel").textContent = r.ok ? "" : "⚠ " + (await r.json()).error; poll();
+  if (!r.ok) toast((await r.json()).error); poll();
 };
 $("cardundo").onclick = async () => {
   const r = await fetch("/api/undo_card", { method: "POST", body: "{}" });
-  $("cardsel").textContent = r.ok ? "" : "⚠ " + (await r.json()).error; poll();
+  if (!r.ok) toast((await r.json()).error); poll();
 };
 function cardPanel() {
   const D = G.dealing;
   $("cardpick").classList.toggle("hidden", !D);
-  $("revealcard").classList.toggle("hidden", !!G.real_cards);
   if (!D) return;
-  const p = D.seat;
-  $("cardpickmsg").innerHTML = `<b>Distribuzione</b> (solo chi distribuisce guarda lo schermo)<br>
-    <span class="dot" style="background:${COLORS[p]}"></span><b>${G.seats[p].name}</b>: carta ${D.index + 1} di ${D.size},
-    dall'alto del mazzetto verso il basso`;
+  const p = D.seat, done = D.entered.flat().length, total = G.deck_sizes.reduce((a, b) => a + b, 0);
+  $("cardpickmsg").innerHTML = `<div style="display:flex; gap:8px; align-items:center"><span class="dot" style="background:${COLORS[p]}"></span>
+    <b>${G.seats[p].name}</b>&nbsp;· card ${D.index + 1} of ${D.size}</div>
+    <div class="muted" style="font-size:13px">From the top of the stack to the bottom. Only the dealer looks at the screen.</div>`;
+  $("dealbar").style.width = `${100 * done / total}%`;
   const used = new Set(D.entered.flat());
   $("cardgrid").querySelectorAll("button").forEach(b => b.disabled = used.has(+b.dataset.t));
-  $("cardstacks").innerHTML = D.entered.map((d, q) => `<div><span class="dot" style="background:${COLORS[q]}"></span>${G.seats[q].name}: ${d.map(t => EMOJI[t]).join(" ")}</div>`).join("");
+  $("cardstacks").innerHTML = D.entered.map((d, q) => `<div><span class="dot" style="background:${COLORS[q]}"></span>${G.seats[q].name}: ${d.map(t => EMOJI[t]).join(" ") || '<span class="muted">—</span>'}</div>`).join("");
+  $("cardundo").disabled = done === 0;
 }
 
 function panel() {
+  if (!G) return;
   cardPanel();
   const cur = G.seats[G.current];
-  $("turn").innerHTML = G.winner >= 0 ? "" :
-    `<span class="dot" style="background:${COLORS[G.current]}"></span>Tocca a <b>${cur.name}</b>`;
-  $("hint").textContent = G.winner >= 0 ? "" : G.dealing ? "Prima inserite le carte di tutti" : cur.kind !== "human" ? (G.thinking ? "🤔 sta pensando…" : "")
-    : G.phase === 0 ? "1) Ruota la tessera e clicca una freccia per inserirla" : "2) Clicca una casella evidenziata per muoverti (anche la tua per restare fermo)";
-  $("banner").textContent = G.winner >= 0 ? `🏆 Vince ${G.seats[G.winner].name}!` : "";
+  $("turnbox").style.setProperty("--c", COLORS[G.current]);
+  $("turn").innerHTML = G.winner >= 0 ? `🏆 ${G.seats[G.winner].name} wins` :
+    `<span class="dot" style="background:${COLORS[G.current]}; color:${COLORS[G.current]}"></span>${cur.name}'s turn`;
+  $("hint").innerHTML = G.winner >= 0 ? `Game over after ${G.turn} turns` : G.dealing ? "Enter every player's cards first"
+    : cur.kind !== "human" ? (G.thinking ? `thinking<span class="thinking"><i></i><i></i><i></i></span>` : "")
+    : G.phase === 0 ? "① Rotate the tile and pick an arrow" : "② Pick where to move (your own square to stay)";
   $("controls").classList.toggle("hidden", !(myTurn() && G.phase === 0));
+  $("replay").classList.toggle("hidden", !(G.frames || []).some(f => f.phase === "move") || !!G.dealing);
+  $("replay").disabled = replaying;
   const humanTurn = myTurn();
-  $("reveal").classList.toggle("hidden", !humanTurn || revealed);
+  $("revealcard").classList.toggle("hidden", !!G.real_cards || !humanTurn);
+  $("reveal").classList.toggle("hidden", revealed);
   $("secret").classList.toggle("hidden", !(humanTurn && revealed));
   if (humanTurn && revealed && G.my_target) {
     const t = G.my_target.id;
-    $("secret").innerHTML = t === -1 ? "🏠 Torna alla tua casella di partenza!" : `${EMOJI[t]}<br><b>${IT[t]}</b>`;
+    $("secret").innerHTML = t === -1 ? `<div class="big">🏠</div>Go back to your starting square!` : `<div class="big">${EMOJI[t]}</div><b>${IT[t]}</b>`;
   }
-  $("players").innerHTML = G.seats.map((s, p) => `
-    <div class="player ${p === G.current && G.winner < 0 ? "active" : ""}">
-      <span class="dot" style="background:${COLORS[p]}"></span><b>${s.name}</b>
-      <span class="muted">(${s.kind === "human" ? "umano" : s.kind === "agent" ? "IA" : s.kind})</span>
-      — ${G.found[p]}/${G.deck_sizes[p]} ${G.going_home[p] ? "🏠" : ""}
-      <div class="treasures">${G.collected_by[p].map(t => EMOJI[t]).join(" ")}</div>
+  // agent's last move in words
+  const lm = lastAgentMove();
+  $("lastmove").classList.toggle("hidden", !lm);
+  if (lm) {
+    $("lastmovetitle").innerHTML = `<span class="dot" style="background:${COLORS[lm.seat]}; width:9px; height:9px"></span> ${lm.who}'s move`;
+    const steps = [];
+    if (lm.shift !== null) { const k2 = Math.floor(lm.shift / 4), side = Math.floor(k2 / 3), [r, c] = slotCell(k2);
+      steps.push(`Inserts the tile from the ${sideName[side]} arrow (${side % 2 === 0 ? "column " + (c + 1) : "row " + (r + 1)}), turned as in the glowing square`); }
+    if (lm.cell !== null) { const r = Math.floor(lm.cell / 7), c = lm.cell % 7; steps.push(`Moves to ${rcName(r, c)} (dashed outline)`); }
+    else steps.push(`<span class="muted">choosing where to move…</span>`);
+    $("lastmovewhat").innerHTML = steps.map((s, i) => `<div class="step"><span class="num">${i + 1}</span><span>${s}</span></div>`).join("");
+  }
+  $("players").innerHTML = `<div class="label">Players</div>` + G.seats.map((s, p) => `
+    <div class="player ${p === G.current && G.winner < 0 ? "active" : ""}" style="--c:${COLORS[p]}">
+      <span class="dot" style="background:${COLORS[p]}"></span>
+      <div><div class="name">${s.name} ${G.winner === p ? "🏆" : ""}</div><div class="kind">${KLABEL[s.kind] || s.kind}${G.going_home[p] ? " · heading home 🏠" : ""}</div>
+        <div class="treasures">${G.collected_by[p].map(t => EMOJI[t]).join("")}</div></div>
+      <div class="score"><b>${G.found[p]}</b><span class="muted">/${G.deck_sizes[p]}</span><div class="bar"><i style="width:${100 * G.found[p] / G.deck_sizes[p]}%"></i></div></div>
     </div>`).join("");
-  $("log").innerHTML = (G.log || []).filter(e => e.phase !== "card").reverse().map(e => e.phase === "card" ? `${e.who}: carta inserita` : `${e.who}: ${e.phase === "shift" ? "inserisce" : "si muove"} (${e.think_s}s)`).join("<br>");
-  $("gameid").textContent = G.game_id ? `partita ${G.game_id}` : "";
+  $("log").innerHTML = (G.log || []).filter(e => e.phase !== "card").reverse().map(e =>
+    `<div><span class="dot" style="background:${COLORS[e.seat]}; width:8px; height:8px"></span> ${e.who} · ${e.phase === "shift" ? "tile pushed" : "moved"} <span style="opacity:.6">· ${e.think_s}s</span></div>`).join("") || `<span>No moves yet</span>`;
+  $("gameid").textContent = G.game_id ? `game ${G.game_id}` : "";
+  if (G.winner >= 0 && winShown !== G.game_id) { winShown = G.game_id; showWin(); }
+}
+function showWin() {
+  const w = G.winner, order = G.seats.map((s, p) => p).sort((a, b) => (b === w) - (a === w) || G.found[b] - G.found[a]);
+  $("wintitle").textContent = `${G.seats[w].name} wins!`;
+  $("winsub").textContent = `${KLABEL[G.seats[w].kind]} · ${G.turn} turns`;
+  $("standings").innerHTML = order.map((p, i) => `<div><b>${i + 1}.</b><span class="dot" style="background:${COLORS[p]}"></span>${G.seats[p].name}
+    <span class="muted" style="margin-left:auto">${G.found[p]}/${G.deck_sizes[p]} treasures</span></div>`).join("");
+  overlay("win", true);
+  for (let i = 0; i < 90; i++) { const c = document.createElement("i"); c.className = "confetti";
+    c.style.left = Math.random() * 100 + "vw"; c.style.background = [...COLORS, "#e8c170"][i % 5];
+    c.style.animationDuration = 2.5 + Math.random() * 2.5 + "s"; c.style.animationDelay = Math.random() * .8 + "s";
+    document.body.appendChild(c); setTimeout(() => c.remove(), 6000); }
 }
 
 // ---------------------------------------------------------------- input
 function cellAt(ev) {
-  const b = $("board").getBoundingClientRect(), k = 640 / b.width;
+  const b = board.getBoundingClientRect(), k = W / b.width;
   const x = (ev.clientX - b.left) * k, y = (ev.clientY - b.top) * k;
-  for (let s = 0; s < 12; s++) { const [sx, sy] = slotPos(s); if (Math.hypot(sx - x, sy - y) < 20) return "s" + s; }
+  for (let s = 0; s < 12; s++) { const [sx, sy] = slotPos(s); if (Math.hypot(sx - x, sy - y) < 22) return "s" + s; }
   const c = Math.floor((x - M) / S), r = Math.floor((y - M) / S);
   return r >= 0 && r < 7 && c >= 0 && c < 7 ? "c" + (r * 7 + c) : null;
 }
-$("board").onmousemove = ev => { const h = cellAt(ev); if (h !== hover) { hover = h; draw(); } };
-$("board").onclick = async ev => {
+board.onmousemove = ev => { const h = cellAt(ev); if (h !== hover) { hover = h; board.style.cursor = h && myTurn() ? "pointer" : "default"; draw(); } };
+board.onmouseleave = () => { hover = null; draw(); };
+board.onclick = async ev => {
   if (!myTurn()) return;
   const h = cellAt(ev); if (!h) return;
   let action = null;
@@ -256,31 +649,44 @@ $("board").onclick = async ev => {
   if (G.phase === 1 && h[0] === "c") { const i = +h.slice(1); if (G.reachable[Math.floor(i / 7)][i % 7]) action = 48 + i; }
   if (action === null) return;
   const r = await fetch("/api/action", { method: "POST", body: JSON.stringify({ seat: G.current, action }) });
-  if (!r.ok) { const e = await r.json(); $("hint").textContent = "⚠ " + e.error; return; }
-  if (G.phase === 1) revealed = false;  // hide the card when the turn ends
+  if (!r.ok) { toast((await r.json()).error); return; }
+  if (G.phase === 1) revealed = false;
   rot = 0; poll();
 };
+$("replay").onclick = () => replayLastTurn();
 $("rotr").onclick = () => { rot = (rot + 1) % 4; draw(); };
 $("rotl").onclick = () => { rot = (rot + 3) % 4; draw(); };
-document.onkeydown = e => { if (e.key === "r" || e.key === "R") { rot = (rot + 1) % 4; draw(); } };
+document.onkeydown = e => { if ((e.key === "r" || e.key === "R") && myTurn() && G.phase === 0) { rot = (rot + 1) % 4; draw(); } };
 $("reveal").onclick = () => { revealed = true; revealSeat = G.current; poll(); };
 
+// ---------------------------------------------------------------- polling
+let lastKey = "";
 async function poll() {
   try {
     const q = revealed ? `?reveal=${revealSeat}` : "";
     const js = await (await fetch("/api/state" + q)).json();
-    $("agentinfo").textContent = `IA = ${js.agent}`;
+    if (js.agent !== AGENT) {
+      AGENT = js.agent; const [kind, path, sims] = AGENT.split(":");
+      $("modelinfo").textContent = kind === "mcts" ? `model ${path.split(/[\\/]/).pop()} · ${sims || 200} simulations per move`
+        : kind === "net" ? `model ${path.split(/[\\/]/).pop()} · network only` : `opponent: ${AGENT}`;
+    }
+    $("m-continue").classList.toggle("hidden", !(js.game && js.game.winner < 0));
     if (js.game) {
+      const prevId = G && G.game_id;
       G = js.game;
-      const key = `${G.turn}-${G.current}`;
+      if (prevId !== G.game_id) { seenFrame = null; Q.length = 0; A = null; }
+      const F = G.frames || [], top = F.length ? F[F.length - 1].id : -1;
+      if (seenFrame === null) seenFrame = top;              // page just opened: no catch-up animation
+      else if (top > seenFrame) { if (replaying) { Q.length = 0; A = null; replaying = false; }
+        enqueue(F.filter(f => f.id > seenFrame)); seenFrame = top; }
       if (revealed && G.current !== revealSeat) revealed = false;
-      if (key !== lastTurnKey) { lastTurnKey = key; }
-      if ($("setup").classList.contains("hidden")) { draw(); panel(); }
+      const key = JSON.stringify([G.turn, G.current, G.phase, G.thinking, G.found, G.pos, G.dealing && G.dealing.entered, G.log && G.log.length, revealed, !!G.my_target, busy()]);
+      if (view === "game" && key !== lastKey) { lastKey = key; draw(); panel(); }
     }
   } catch (e) {}
 }
-setInterval(poll, 350); poll();
-fetch("/api/state").then(r => r.json()).then(js => { if (js.game && js.game.winner < 0) showGame(true); });
+setInterval(poll, 350);
+poll().then(() => { if (G && G.winner < 0) show("game"); });
 </script>
 </body>
 </html>
