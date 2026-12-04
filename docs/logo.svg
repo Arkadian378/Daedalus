@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c9"/><stop offset=".45" stop-color="#e8c170"/><stop offset="1" stop-color="#9c6f27"/></linearGradient>
+  </defs>
+  <!-- labyrinth rings: two walls with gaps and short connectors -->
+  <g fill="none" stroke="url(#lg)" stroke-linecap="round" stroke-width="2.2">
+    <path d="M60 4 A56 56 0 0 1 115.2 50.3"/>
+    <path d="M115.2 69.7 A56 56 0 0 1 21.4 100.6"/>
+    <path d="M10.6 86 A56 56 0 0 1 40.8 7.4"/>
+    <path d="M60 4 V11"/>
+    <path d="M115.2 69.7 L108.3 68.5"/>
+    <path d="M10.6 86 L16.8 82.6"/>
+  </g>
+  <g fill="none" stroke="url(#lg)" stroke-linecap="round" stroke-width="1.4" opacity=".6">
+    <path d="M60 11 A49 49 0 0 0 16.8 82.6"/>
+    <path d="M30 99 A49 49 0 0 0 108.3 68.5"/>
+  </g>
+  <!-- raven head -->
+  <path fill="url(#lg)" d="M74 37 C88 38 100 49 105 65 C99 61 90 59 79 58 C74 64 68 68 62 71 L54 91 L50 71 L33 82 L41 61 L19 65 L36 50 L14 42 L37 39 L20 26 L45 31 C55 25 67 28 74 37 Z"/>
+  <g fill="none" stroke="#0e0d12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M80 55 C88 55 96 57 101 60" stroke-width="2"/>
+    <path d="M48 32 C55 41 56 52 50 63" stroke-width="1.8"/>
+  </g>
+  <path d="M58 44 L71 39.5 L66 47 Z" fill="#0e0d12"/>
+  <path d="M66.5 40.6 L68.4 42.5 L66.5 44.4 L64.6 42.5 Z" fill="#fff6dc"/>
+</svg>

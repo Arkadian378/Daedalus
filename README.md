@@ -1,36 +1,92 @@
-# LabyrinthRL
+<p align="center">
+  <img src="docs/logo.svg" width="120" alt="RAVEN logo">
+</p>
 
-Ambiente di Reinforcement Learning multi-agente per **Labirinto (Das verrückte Labyrinth, Ravensburger)**, pensato per una ricerca ispirata ad AlphaGo / AlphaZero / AlphaStar: 2–4 giocatori, self-play, informazione parziale (POMDP), visualizzazione live durante il training.
+<h1 align="center">RAVEN</h1>
 
-## Struttura
+<p align="center">
+  <b>A self-play agent for Ravensburger's <i>Labyrinth</i>, built in the spirit of AlphaGo, AlphaZero and AlphaStar.</b><br>
+  A multi-agent POMDP environment, a search-based agent, and a web app to play it, watch it and train it.
+</p>
 
-```
-labyrinth/
-  tiles.py         geometria delle tessere, layout fisso, slot di inserimento
-  core.py          motore di regole (GameState): spinta, movimento, raccolta, vittoria, determinizzazione
-  observation.py   codifica osservazioni ego-centriche (full / partial / fog of war)
-  env.py           ambiente turn-based multi-agente + configurazione ricompense
-  wrappers.py      PettingZoo AEC e Gymnasium (singolo agente vs avversari fissi)
-  agents.py        baseline: RandomAgent, GreedyAgent (lookahead a 1 mossa)
-  render.py        render ANSI e RGB (PIL) per GIF/video
-  viewer/          visualizzatore web live (solo libreria standard)
-train/
-  model.py         rete policy/value residua (stile AlphaZero) con testa shift + testa move
-  selfplay_ppo.py  PPO in self-play con league PFSP (stile AlphaStar)
-scripts/env_stats.py  statistiche dell'ambiente usate nel paper
-tests/             test unitari (regole, POMDP, API PettingZoo/Gymnasium)
-examples/          watch_live.py, record_gif.py
-paper/             paper LaTeX che descrive l'ambiente
-```
+<p align="center">
+  <img src="docs/menu.jpg" width="820" alt="The RAVEN menu">
+</p>
 
-## Installazione
+---
+
+## What this is
+
+*Labyrinth* (*Das verrückte Labyrinth*) is a 2–4 player board game where the board itself moves. On each turn a player pushes the spare tile into the maze, which shifts a whole row or column, and then walks their pawn through the corridors that are now open. Each player secretly holds a stack of treasure cards. Whoever collects all their treasures and gets back to their starting corner first wins.
+
+The game is a good testbed for multi-agent RL:
+
+- **Four players, no teams.** It is not zero-sum between two sides, so self-play has to deal with several opponents at once.
+- **Hidden information.** Opponents' targets are secret, so the game is a POMDP. You can only infer what others are after from how they move.
+- **Huge, structured action space.** A turn is two decisions: 48 insertions (12 slots × 4 rotations), then a move to any of up to 49 reachable cells.
+- **A lot of luck.** The card order and the spare tile matter, so measuring strength takes many games.
+
+This repository contains:
+
+1. **`labyrinth/`**: a rules engine and an RL environment, generic enough for full or partial observability.
+2. **`train/`**: an AlphaGo-style pipeline. Behaviour cloning comes first, then PPO self-play with a league, then AlphaZero with information-set MCTS and an opponent model.
+3. **A web app**: play against RAVEN at the table, replay any recorded game, and start, stop and watch training runs, all from one menu.
+
+Results and experiments are described in the paper (`paper/`).
+
+---
+
+## Quick start
 
 ```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    ·    macOS/Linux: source .venv/bin/activate
 pip install -e ".[rl,dev]"
 pytest -q
 ```
 
-## Uso rapido
+Then open the app:
+
+```bash
+python -m labyrinth.hub --agent mcts:runs/az2/latest.pt:128
+# → http://127.0.0.1:8000   (add --host 0.0.0.0 to open it from a laptop or phone on the same network)
+```
+
+Python 3.10–3.12 is recommended. On Windows with an NVIDIA GPU, install the CUDA build of PyTorch from [pytorch.org](https://pytorch.org/get-started/locally/) before `pip install -e`.
+
+---
+
+## The app
+
+One server, one menu, three rooms. Keys `1`, `2` and `3` open them from the menu, and the logo in every page leads back.
+
+| | |
+|---|---|
+| <img src="docs/play.jpg" alt="Play"> | **Play** (`/play`)<br>Play against RAVEN, alone or with friends sharing one screen. Each seat can be a human, RAVEN, the greedy baseline or a random player. Cards can be dealt on screen or taken from the **real deck at the table**. Every push slides the row and every pawn walks its path, so the moves are easy to copy on a physical board. Every game is saved move by move to `games/<id>.json`. |
+| <img src="docs/replay.jpg" alt="Replays"> | **Replays** (`/replay`)<br>Any saved game, step by step. Each position is rebuilt with the rules engine, not stored as pictures, and checked against the file. Controls: play/pause, step, jump a turn, speed from 0.25× to 8×, "go to turn", and the real thinking times. Secret cards can be shown or hidden. A game still being played can be followed live, and any game file can be dropped on the page. |
+| <img src="docs/training.jpg" alt="Training"> | **Training** (`/live`)<br>Start an AlphaZero run from a form that shows the exact command it will run, and stop it like Ctrl+C: every finished iteration is already saved, and the run picks up again with *resume*. The page shows one self-play game per iteration with the same animations, a chart for every metric, and the training output. It also follows runs started from a terminal. |
+
+Each room also runs on its own if you prefer:
+
+```bash
+python -m labyrinth.play.server --agent mcts:runs/az2/latest.pt:128   # port 8000
+python -m labyrinth.replay.server                                     # port 8001
+python examples/watch_live.py                                         # live viewer on 8765, no training needed
+```
+
+---
+
+## The environment
+
+### Rules engine: `labyrinth/core.py`
+
+`GameState` implements the boxed game exactly. It has the fixed and movable tiles, the 24 treasures, insertion with pawns wrapping around the edge, the ban on undoing the previous push, collection on stopping (not on passing), and the return home. Where the code differs from the box, [`REGOLE.md`](REGOLE.md) says so.
+
+It does not depend on any RL library and supports `clone()` for search. `determinize(player, rng)` samples a full state consistent with what `player` knows: their own current card and the cards already collected. Opponents' targets can be drawn from an opponent model instead of uniformly.
+
+### RL interface: `labyrinth/env.py`
+
+A turn-based (AEC-style) multi-agent environment. Each call to `step` is one *phase* of a turn.
 
 ```python
 from labyrinth import LabyrinthEnv, ObservationConfig
@@ -46,60 +102,100 @@ while True:
         break
 ```
 
-* **Azioni**: `Discrete(97)` con maschera di legalità. 0–47 = spinta (`slot*4 + rotazione`), 48–96 = movimento (`48 + riga*7 + colonna`). Ogni turno = 2 decisioni (SHIFT poi MOVE).
-* **Osservazioni**: `{"planes": (45,7,7), "vector": (90,), "action_mask": (97,)}`, ego-centriche (il giocatore che osserva è sempre lo slot 0).
-* **Osservabilità** (`ObservationConfig`):
-  * `observability="partial"` (regole ufficiali): si vede solo la propria carta tesoro corrente.
-  * `observability="full"`: anche gli obiettivi avversari (informazione privilegiata, per teacher/oracle).
-  * `view_radius=k`: nebbia di guerra attorno alla propria pedina (richiede memoria → policy ricorrenti).
-* **Ricompense** (`RewardConfig`): terminale a somma zero (+1 vincitore, −1/(N−1) agli altri), bonus tesoro opzionale, shaping potential-based opzionale, troncamento con classifica per progresso.
-* **Ricerca ad albero**: `env.state.clone()` e `state.determinize(player, rng)` campionano uno stato completo coerente con l'information set del giocatore (per IS-MCTS / PIMC stile AlphaZero).
+| | |
+|---|---|
+| **Actions** | `Discrete(97)` with a legality mask. `0–47` push the spare (`slot*4 + rotation`); `48–96` move the pawn (`48 + row*7 + col`). |
+| **Observations** | `{"planes", "vector", "action_mask"}`, always **ego-centric**: the observer is seat 0 and the opponents follow in turn order. The planes cover the board, treasures, pawns, homes, reachability, and the recent *trail* of each opponent, which is the public evidence of what they are chasing. |
+| **Observability** | `"partial"` follows the official rules: you only see your own card. `"full"` shows every target, for teachers and oracles. `view_radius=k` adds fog of war around your own pawn. The tensor layout is the same in every regime, so a full-information teacher can be distilled into a partial-information student. |
+| **Rewards** | Zero-sum terminal reward (+1 for the winner, −1/(N−1) for everyone else), plus optional treasure bonuses and potential-based shaping. Truncated games are ranked by progress. |
+| **Wrappers** | PettingZoo AEC, and Gymnasium for a single agent against fixed opponents (`labyrinth/wrappers.py`). |
 
-## Visualizzazione live
+---
 
-```bash
-python examples/watch_live.py                # partite fra baseline, nessun training
-python -m train.selfplay_ppo --live          # training self-play + viewer
-# poi apri http://127.0.0.1:8765  (da remoto: ssh -L 8765:localhost:8765 server)
+## The agent
+
+RAVEN follows the AlphaGo recipe in three stages.
+
+```
+greedy games ──► behaviour cloning ──► (PPO self-play + league) ──► AlphaZero self-play with IS-MCTS
+                    train/behavior_cloning.py   train/selfplay_ppo.py          train/alphazero.py
 ```
 
-Il viewer mostra la partita del primo ambiente di training (selettore "vista" onnisciente oppure dal punto di vista POMDP di un singolo giocatore) e le curve delle metriche (loss, entropia, win rate vs greedy/random).
+**Network** (`train/model.py`): a residual convolutional tower over the 7×7 board with four heads.
 
-Per una GIF: `python examples/record_gif.py game.gif`.
+- **Shift head:** 48 logits.
+- **Move head:** 49 logits, one per cell.
+- **Value head:** one value per seat.
+- **Belief head:** predicts which treasure each opponent is currently looking for.
 
-## Training self-play
+**Search** (`train/mcts.py`): single-observer information-set MCTS.
+
+- **Determinisation:** each simulation samples a determinisation of the hidden cards. Opponents' targets are drawn from the belief head, so the search plans against what they are most likely trying to reach.
+- **Multi-player backups:** nodes store a value vector with max^n backups.
+- **Insertions in one pass:** all insertions at a node are expanded and evaluated in one batched forward pass.
+- **Tree reuse:** the subtree is kept between the push and the move.
+- **Root selection:** PUCT with Dirichlet noise, or optionally a Gumbel root with sequential halving.
+
+**Training** (`train/alphazero.py`): self-play in parallel workers, with greedy opponents mixed into a share of the seats.
+
+- **Targets:** visit distributions for the policy, and a mix of game outcome and search value for the value head.
+- **Win discount:** an optional per-turn discount on the win rewards finishing early.
+- **Saving:** every iteration saves the weights, the optimizer and the replay buffer, so `--resume` loses nothing.
+
+### Typical pipeline
 
 ```bash
-python -m train.selfplay_ppo --updates 500 --num-envs 16 --live
-python -m train.selfplay_ppo --observability full        # teacher con informazione completa
-python -m train.selfplay_ppo --view-radius 2             # POMDP più duro (nebbia)
-```
-
-## Pipeline per un agente forte (stile AlphaGo)
-
-```bash
-# 1) imitazione del greedy (come la policy supervisionata di AlphaGo)
+# 1. imitate the greedy expert (as AlphaGo's supervised policy)
 python -m train.behavior_cloning --games 6000 --out runs/bc
-# 2) (opzionale) PPO in self-play partendo dalla rete BC
-python -m train.selfplay_ppo --init runs/bc/final.pt --out runs/ppo_bc --live
-# 3) AlphaZero: self-play con IS-MCTS + training sulla distribuzione delle visite
+
+# 2. AlphaZero self-play from the imitation network
 python -m train.alphazero --init runs/bc/final.pt --out runs/az --live
-# valutazione testa a testa (posto a rotazione, 3 avversari)
-python -m train.evaluate --agent mcts:runs/az/best.pt:200 --opponent greedy --games 100
+
+# 3. fine-tune an existing run, and decide whether the new network is really better
+python -m train.alphazero --init runs/az/latest.pt --lr 1e-4 --lr-final 1e-5 --win-discount 0.99 --out runs/az_ft
+python -m train.gate --new runs/az_ft/latest.pt --old runs/az/latest.pt
+
+# head-to-head evaluation: one agent in a rotating seat against three opponents
+python -m train.evaluate --agent mcts:runs/az/latest.pt:128 --opponent greedy --games 200
 ```
 
-Specifiche agente: `greedy`, `random`, `net:PATH` (rete senza ricerca), `mcts:PATH:SIMS` (rete + ricerca).
+Agent specs used across the tools: `greedy`, `random`, `net:PATH` (the network alone) and `mcts:PATH[:SIMS]` (the network plus search).
 
-## Giocare contro l'agente (e registrare le partite)
+[`ESPERIMENTI.md`](ESPERIMENTI.md) has the full experiment plan with timings.
 
-```bash
-python -m labyrinth.play.server --agent mcts:runs/az/best.pt:200
-# apri http://127.0.0.1:8000  (--host 0.0.0.0 per giocare da altri dispositivi in rete locale)
+---
+
+## Repository layout
+
+```
+labyrinth/
+  tiles.py, core.py     tile geometry and the rules engine
+  observation.py        ego-centric encoding, full / partial / fog of war
+  env.py, wrappers.py   multi-agent environment, PettingZoo and Gymnasium
+  agents.py             random and greedy baselines
+  hub/                  the app: menu, routing, training launcher
+  play/                 play against RAVEN, game recording
+  replay/               game reconstruction and the replay page
+  viewer/               live view of training games and metrics
+train/
+  model.py              policy / value / belief network
+  mcts.py               information-set MCTS with opponent model
+  behavior_cloning.py   stage 1: imitation
+  selfplay_ppo.py       PPO self-play with a PFSP league
+  alphazero.py          AlphaZero self-play training
+  evaluate.py, gate.py  evaluation and new-vs-old gating
+scripts/                environment statistics and LaTeX tables for the paper
+examples/               watch_live.py, replay_game.py, record_gif.py
+tests/                  rules, observations, search, replays
+paper/                  the paper (LaTeX)
 ```
 
-Si sceglie per ogni posto: umano, IA, greedy o random. Gli umani giocano a turno sullo stesso schermo e vedono la propria carta solo premendo "Mostra la mia carta". Ogni partita è salvata dopo ogni mossa in `games/<id>.json` (seed, sequenza di azioni, tempi di riflessione, vincitore) e si può rivedere con `python examples/replay_game.py games/<id>.json`. 
-Modelli https://huggingface.co/Gab378/Raven.
+---
 
 ## Paper
 
-`paper/main.tex` (compilare con `latexmk -pdf main.tex`).
+The environment, the agent and the experiments are described in `paper/main.tex`. Build it with `latexmk -pdf main.tex`. The tables come from `scripts/env_stats.py` and `scripts/training_to_tex.py`.
+
+## Acknowledgements
+
+*Labyrinth* is a game by Max J. Kobbert, published by Ravensburger. This is an independent research project and is not affiliated with Ravensburger. The method builds on AlphaGo, AlphaZero and AlphaStar (DeepMind), information-set MCTS (Cowling et al., 2012) and Gumbel AlphaZero (Danihelka et al., 2022).

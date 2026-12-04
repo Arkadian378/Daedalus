@@ -626,7 +626,7 @@ function panel() {
   const cur = G.seats[G.current];
   $("turnbox").style.setProperty("--c", COLORS[G.current]);
   $("turn").innerHTML = G.winner >= 0 ? `🏆 ${G.seats[G.winner].name} wins` :
-    `<span class="dot" style="background:${COLORS[G.current]}; color:${COLORS[G.current]}"></span>${cur.name}'s turn`;
+    `<span class="dot" style="background:${COLORS[G.current]}; color:${COLORS[G.current]}"></span>${cur.name === "You" ? "Your" : cur.name + "'s"} turn`;
   $("hint").innerHTML = G.winner >= 0 ? `Game over after ${G.turn} turns` : G.dealing ? "Enter every player's cards first"
     : cur.kind !== "human" ? (G.thinking ? `thinking<span class="thinking"><i></i><i></i><i></i></span>` : "")
     : G.phase === 0 ? "① Rotate the tile and pick an arrow" : "② Pick where to move (your own square to stay)";
@@ -645,7 +645,7 @@ function panel() {
   const lm = lastAgentMove();
   $("lastmove").classList.toggle("hidden", !lm);
   if (lm) {
-    $("lastmovetitle").innerHTML = `<span class="dot" style="background:${COLORS[lm.seat]}; width:9px; height:9px"></span> ${lm.who}'s move`;
+    $("lastmovetitle").innerHTML = `<span class="dot" style="background:${COLORS[lm.seat]}; width:9px; height:9px"></span> ${lm.who === "You" ? "Your" : lm.who + "'s"} move`;
     const steps = [];
     if (lm.shift !== null) { const k2 = Math.floor(lm.shift / 4), side = Math.floor(k2 / 3), [r, c] = slotCell(k2);
       steps.push(`Inserts the tile from the ${sideName[side]} arrow (${side % 2 === 0 ? "column " + (c + 1) : "row " + (r + 1)}), turned as in the glowing square`); }
