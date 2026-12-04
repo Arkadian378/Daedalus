@@ -1,158 +1,158 @@
-# Regole del Labirinto implementate in LabyrinthRL
+# Labyrinth rules as implemented in RAVEN
 
-Questo documento descrive **esattamente** le regole del codice (`labyrinth/tiles.py` e `labyrinth/core.py`). Dove il codice si discosta dal gioco in scatola Ravensburger, è segnalato con **⚠ Differenza**.
+This document describes **exactly** the rules in the code (`labyrinth/tiles.py` and `labyrinth/core.py`). Wherever the code departs from Ravensburger's boxed game, it is marked **⚠ Difference**.
 
 ---
 
-## 1. Componenti
+## 1. Components
 
-### 1.1 Tabellone e coordinate
-- Griglia **7×7**. Una casella si indica con `(riga, colonna)`: `(0,0)` è in alto a sinistra e `(6,6)` in basso a destra. La riga cresce verso il basso, la colonna verso destra.
-- Ogni tessera è un pezzo di labirinto con corridoi aperti su alcuni dei 4 lati: **N** (su), **E** (destra), **S** (giù), **O** (sinistra).
-- Nel codice una tessera è una maschera di 4 bit: N=1, E=2, S=4, O=8.
+### 1.1 Board and coordinates
+- The board is a **7×7** grid. A cell is written `(row, col)`: `(0,0)` is the top-left corner and `(6,6)` the bottom-right one. Rows grow downwards and columns grow to the right.
+- Each tile is a piece of maze with corridors open on some of its 4 sides: **N** (up), **E** (right), **S** (down), **W** (left).
+- In the code a tile is a 4-bit mask: N=1, E=2, S=4, W=8. Rotating a tile clockwise by 90° is a cyclic left shift of the mask.
 
-### 1.2 Forme delle tessere
-| Forma | Lati aperti | Rotazioni distinte |
+### 1.2 Tile shapes
+| Shape | Open sides | Distinct rotations |
 |---|---|---|
-| **I** (dritta) | 2 opposti (N-S oppure E-O) | 2 |
-| **L** (curva) | 2 adiacenti | 4 |
-| **T** (incrocio a T) | 3 | 4 |
+| **I** (straight) | 2 opposite (N-S or E-W) | 2 |
+| **L** (corner) | 2 adjacent | 4 |
+| **T** (T-junction) | 3 | 4 |
 
-### 1.3 Le 50 tessere
-| | I | L | T | Totale |
+### 1.3 The 50 tiles
+| | I | L | T | Total |
 |---|---|---|---|---|
-| Fisse (incollate al tabellone) | 0 | 4 (angoli di partenza) | 12 (tutte con tesoro) | 16 |
-| Mobili | 12 | 16 (6 con tesoro) | 6 (tutte con tesoro) | 34 |
-| **Totale** | 12 | 20 | 18 | **50** |
+| Fixed (glued to the board) | 0 | 4 (starting corners) | 12 (all with a treasure) | 16 |
+| Movable | 12 | 16 (6 with a treasure) | 6 (all with a treasure) | 34 |
+| **Total** | 12 | 20 | 18 | **50** |
 
-- **24 tesori** in totale, ognuno presente su una sola tessera: 12 sulle T fisse, 6 sulle T mobili e 6 sulle L mobili.
-- Delle 34 tessere mobili, 33 riempiono il tabellone e 1 resta fuori: è la **tessera libera** (spare).
+- There are **24 treasures**, each on exactly one tile: 12 on the fixed T-junctions, 6 on the movable T-junctions and 6 on movable corners.
+- Of the 34 movable tiles, 33 fill the board and 1 stays outside: the **spare tile**.
 
-### 1.4 Tessere fisse
-Le 16 tessere fisse stanno nelle caselle con riga **e** colonna pari (0, 2, 4, 6).
+### 1.4 Fixed tiles
+The 16 fixed tiles sit on the cells whose row **and** column are both even (0, 2, 4, 6).
 
-| Casella | Forma, lati aperti | Tesoro (id) |
+| Cell | Shape, open sides | Treasure (id) |
 |---|---|---|
-| (0,0) | L, E-S | partenza Giallo |
-| (0,6) | L, S-O | partenza Rosso |
-| (6,6) | L, N-O | partenza Blu |
-| (6,0) | L, N-E | partenza Verde |
-| (0,2) | T, E-S-O | 0 libro |
-| (0,4) | T, E-S-O | 1 borsa di monete |
-| (2,0) | T, N-E-S | 2 mappa |
-| (2,2) | T, N-E-S | 3 corona |
-| (2,4) | T, E-S-O | 4 chiavi |
-| (2,6) | T, N-S-O | 5 teschio |
-| (4,0) | T, N-E-S | 6 anello |
-| (4,2) | T, N-E-O | 7 forziere |
-| (4,4) | T, N-S-O | 8 smeraldo |
-| (4,6) | T, N-S-O | 9 spada |
-| (6,2) | T, N-E-O | 10 candelabro |
-| (6,4) | T, N-E-O | 11 elmo |
+| (0,0) | L, E-S | Yellow's start |
+| (0,6) | L, S-W | Red's start |
+| (6,6) | L, N-W | Blue's start |
+| (6,0) | L, N-E | Green's start |
+| (0,2) | T, E-S-W | 0 book |
+| (0,4) | T, E-S-W | 1 bag of coins |
+| (2,0) | T, N-E-S | 2 map |
+| (2,2) | T, N-E-S | 3 crown |
+| (2,4) | T, E-S-W | 4 keys |
+| (2,6) | T, N-S-W | 5 skull |
+| (4,0) | T, N-E-S | 6 ring |
+| (4,2) | T, N-E-W | 7 treasure chest |
+| (4,4) | T, N-S-W | 8 emerald |
+| (4,6) | T, N-S-W | 9 sword |
+| (6,2) | T, N-E-W | 10 candelabra |
+| (6,4) | T, N-E-W | 11 helmet |
 
-- Le T sul bordo hanno il lato chiuso rivolto verso l'esterno del tabellone.
-- La disposizione è copiata dal tabellone Ravensburger (edizione 2006). Il tabellone reale è simmetrico per rotazioni di 90°, quindi i 4 posti di partenza sono equivalenti.
+- The T-junctions on the edge have their closed side facing outwards.
+- The layout is copied from the Ravensburger board (2006 edition). The real board is symmetric under 90° rotations, so the four starting positions are equivalent.
 
-**Tesori mobili** (come nella scatola):
-- 12–17 sono sulle **T** mobili e sono esseri fantastici: genio, pipistrello, drago, fantasma, maga, nano.
-- 18–23 sono sulle **curve** mobili e sono animali: gufo, topo, falena, ragno, lucertola, scarabeo.
-
----
-
-## 2. Preparazione (`GameState.new_game`)
-1. Le 16 tessere fisse vengono messe al loro posto.
-2. Le 34 tessere mobili vengono mescolate a caso. Le prime 33 riempiono, in ordine di lettura, le caselle con riga o colonna dispari; ognuna riceve una rotazione casuale tra le 4 possibili. L'ultima diventa la tessera libera, anch'essa con rotazione casuale.
-3. Le **24 carte tesoro** vengono mescolate e distribuite coperte. Ogni giocatore riceve un mazzo ordinato di `24 // N` carte: 12 carte con 2 giocatori, 8 con 3, 6 con 4. Il parametro `cards_per_player` permette di usarne meno.
-4. **Giocatori e partenze**:
-   - con 4 giocatori: Giallo (0,0), Rosso (0,6), Blu (6,6), Verde (6,0);
-   - con 3 giocatori: i primi tre;
-   - con 2 giocatori: gli angoli opposti (0,0) e (6,6), come nel regolamento.
-5. Inizia il giocatore 0. Si gioca in senso orario: 0 → 1 → 2 → 3 → 0…
-
-Tutta la casualità della partita sta in questa preparazione (tessere, rotazioni, mazzi). Una volta definita, con lo stesso seed e le stesse azioni la partita si ripete identica.
+**Movable treasures** (as in the box):
+- 12–17 are on movable **T-junctions** and are fantasy beings: genie, bat, dragon, ghost, sorceress, dwarf.
+- 18–23 are on movable **corners** and are animals: owl, rat, moth, spider, lizard, beetle.
 
 ---
 
-## 3. Il turno
-Ogni turno ha **due fasi obbligatorie**, sempre dello stesso giocatore. Nell'ambiente RL ogni fase è una decisione separata, quindi un turno corrisponde a 2 azioni.
+## 2. Setup (`GameState.new_game`)
+1. The 16 fixed tiles are put in place.
+2. The 34 movable tiles are shuffled. The first 33 fill, in reading order, the cells with an odd row or an odd column, each with a random rotation among the 4. The last one becomes the spare tile, also with a random rotation.
+3. The **24 treasure cards** are shuffled and dealt face down. Each player gets an ordered deck of `24 // N` cards: 12 cards with 2 players, 8 with 3 and 6 with 4. The `cards_per_player` parameter allows fewer.
+4. **Players and starting corners**:
+   - with 4 players: Yellow (0,0), Red (0,6), Blue (6,6), Green (6,0);
+   - with 3 players: the first three;
+   - with 2 players: the opposite corners (0,0) and (6,6), as in the rulebook.
+5. Player 0 starts. Play goes clockwise: 0 → 1 → 2 → 3 → 0…
 
-### 3.1 Fase 1: SPINTA (inserire la tessera libera)
-1. Il giocatore sceglie una **rotazione** della tessera libera: `rot` ∈ {0, 1, 2, 3}, cioè il numero di quarti di giro in senso orario rispetto all'orientamento attuale.
-2. Sceglie uno dei **12 slot** di inserimento. Gli slot sono 3 per lato, allineati alle righe e colonne dispari 1, 3, 5:
+All the randomness of a game is in this setup (tiles, rotations, decks). Once it is fixed, the same seed and the same actions always replay the same game.
 
-| Slot | Lato | Linea | Effetto |
+---
+
+## 3. A turn
+Every turn has **two mandatory phases**, both played by the same player. In the RL environment each phase is a separate decision, so one turn is 2 actions.
+
+### 3.1 Phase 1: PUSH (insert the spare tile)
+1. The player chooses a **rotation** of the spare tile: `rot` ∈ {0, 1, 2, 3}, the number of clockwise quarter turns from its current orientation.
+2. The player chooses one of the **12 insertion slots**. There are 3 per side, aligned with the odd rows and columns 1, 3, 5:
+
+| Slot | Side | Line | Effect |
 |---|---|---|---|
-| 0, 1, 2 | alto | colonna 1, 3, 5 | la colonna scende di una casella |
-| 3, 4, 5 | destra | riga 1, 3, 5 | la riga scorre a sinistra |
-| 6, 7, 8 | basso | colonna 1, 3, 5 | la colonna sale di una casella |
-| 9, 10, 11 | sinistra | riga 1, 3, 5 | la riga scorre a destra |
+| 0, 1, 2 | top | column 1, 3, 5 | the column moves down by one cell |
+| 3, 4, 5 | right | row 1, 3, 5 | the row moves left |
+| 6, 7, 8 | bottom | column 1, 3, 5 | the column moves up by one cell |
+| 9, 10, 11 | left | row 1, 3, 5 | the row moves right |
 
-3. La tessera entra dallo slot e spinge tutta la riga o colonna di una casella. La tessera che esce dal lato opposto **diventa la nuova tessera libera**, con l'orientamento che aveva sul tabellone e con l'eventuale tesoro.
-4. **Pedine trascinate**: ogni pedina sulla riga o colonna spinta si sposta insieme alla sua tessera. Una pedina che si trova sulla tessera espulsa **rientra dal lato opposto**, sulla tessera appena inserita. Questo vale per le pedine di tutti i giocatori, non solo di chi spinge.
-5. **Divieto di annullare**: non si può inserire nello slot opposto a quello usato dalla spinta precedente, da chiunque sia stata fatta. Lo slot opposto a `s` è `(s + 6) mod 12`: per esempio dopo lo slot 0 (alto, colonna 1) è vietato lo slot 6 (basso, colonna 1). Al primo turno della partita non c'è nessun divieto, quindi gli slot legali sono 12; in tutti gli altri turni sono 11.
-6. Le tessere fisse non si muovono mai.
+3. The tile enters from the slot and pushes the whole row or column by one cell. The tile pushed off the opposite edge **becomes the new spare**, keeping the orientation it had on the board and its treasure, if any.
+4. **Pawns are carried along**: every pawn on the pushed row or column moves with its tile. A pawn standing on the ejected tile **comes back in on the opposite side**, onto the tile that was just inserted. This applies to every player's pawn, not only to the pusher's.
+5. **No undoing**: a player may not insert into the slot opposite to the one used by the previous push, whoever made it. The slot opposite to `s` is `(s + 6) mod 12`: for example, after slot 0 (top, column 1), slot 6 (bottom, column 1) is forbidden. On the very first turn there is no ban, so 12 slots are legal; on every other turn there are 11.
+6. Fixed tiles never move.
 
-**Codifica dell'azione**: `azione = slot × 4 + rot`, nell'intervallo 0…47. Per le tessere dritte le rotazioni `r` e `r+2` danno la stessa tessera: sono azioni diverse ma con lo stesso effetto.
+**Action encoding**: `action = slot × 4 + rot`, in the range 0…47. For straight tiles the rotations `r` and `r+2` give the same tile: they are different actions with the same effect.
 
-### 3.2 Fase 2: MOVIMENTO
-1. Il giocatore muove la propria pedina in **qualsiasi casella raggiungibile** attraverso corridoi collegati. Il percorso può essere lungo quanto si vuole.
-2. Due caselle adiacenti sono collegate **solo se entrambe** hanno un'apertura sul lato in comune (per esempio E per la casella a sinistra e O per quella a destra).
-3. **Restare fermi è sempre permesso**: la propria casella è sempre raggiungibile.
-4. Le pedine non si bloccano tra loro: si può attraversare una casella occupata e anche fermarcisi.
-5. Non si esce dal tabellone muovendosi; si esce solo venendo spinti, come al punto 3.1.4.
+### 3.2 Phase 2: MOVE
+1. The player moves their pawn to **any reachable cell** through connected corridors. The path can be as long as needed.
+2. Two adjacent cells are connected **only if both** are open on their shared side (for example E on the left cell and W on the right one).
+3. **Staying put is always allowed**: your own cell is always reachable.
+4. Pawns do not block each other: you can walk through an occupied cell and also stop on it.
+5. A pawn never leaves the board by moving; it only does so by being pushed, as in 3.1.4.
 
-**Codifica dell'azione**: `azione = 48 + riga × 7 + colonna`, nell'intervallo 48…96.
+**Action encoding**: `action = 48 + row × 7 + col`, in the range 48…96.
 
-### 3.3 Fine del turno
-Dopo il movimento si controlla la raccolta (sezione 4), poi tocca al giocatore successivo, che inizia di nuovo dalla fase SPINTA.
-
----
-
-## 4. Obiettivi, raccolta e vittoria
-- Ogni giocatore conosce **solo la prima carta** del proprio mazzo: è il suo **obiettivo corrente**.
-- **Raccolta**: se **al termine del proprio movimento** la pedina si trova sulla tessera con il tesoro dell'obiettivo corrente, la carta viene raccolta. La carta raccolta diventa pubblica e l'obiettivo passa alla carta successiva del mazzo.
-  - Si raccoglie **solo alla fine del proprio movimento**. Passare sopra il tesoro durante il percorso non conta.
-  - Se un avversario ti spinge sopra il tuo tesoro, non lo raccogli subito. Lo raccogli al tuo turno, se a fine movimento sei ancora lì; puoi anche scegliere di restare fermo.
-  - Si raccoglie al massimo **una carta per turno**.
-  - Fermarsi sul tesoro di un altro giocatore non ha nessun effetto.
-- Un tesoro già raccolto resta disegnato sulla tessera, ma non è più l'obiettivo di nessuno.
-- Se il tesoro obiettivo è sulla **tessera libera**, in quel momento non si può raggiungere: bisogna prima reinserire quella tessera nel tabellone, per esempio con la propria spinta.
-- **Ritorno a casa**: quando hai raccolto tutte le carte, il tuo obiettivo diventa la tua **casella di partenza**.
-- **Vittoria**: vince il **primo** giocatore che termina il movimento sulla propria casella di partenza dopo aver raccolto tutte le carte. La partita finisce subito.
-
-### 4.1 Limite di turni (solo nel training)
-- Se nessuno vince entro `max_turns` turni (default 400 nell'ambiente, 200 nel self-play AlphaZero, 10.000 nella pagina di gioco), la partita viene **troncata**.
-- Nell'impostazione `"progress"` (il default) si dividono la vittoria i giocatori con la frazione più alta di carte raccolte. Nell'impostazione `"draw"` la partita finisce in pareggio.
-
-⚠ **Differenza**: il limite di turni non esiste nel gioco reale; serve solo per evitare partite infinite tra agenti deboli.
+### 3.3 End of the turn
+After the move the collection check runs (section 4), then the next player starts again with the PUSH phase.
 
 ---
 
-## 5. Informazione nascosta (POMDP)
-Ogni giocatore **vede**:
-- tutto il tabellone, la tessera libera e tutte le pedine;
-- per ogni giocatore, quante carte ha raccolto e quante gliene mancano;
-- tutte le carte già raccolte, perché vengono rivelate;
-- la propria carta corrente.
+## 4. Targets, collecting and winning
+- Each player knows **only the top card** of their own deck: it is their **current target**.
+- **Collecting**: if, **at the end of their own move**, the pawn stands on the tile holding the current target's treasure, the card is collected. The collected card becomes public and the target moves on to the next card in the deck.
+  - You collect **only at the end of your own move**. Passing over the treasure along the way does not count.
+  - If an opponent pushes you onto your treasure, you do not collect it right away. You collect it on your turn if you are still there at the end of your move, and you may simply stay put.
+  - At most **one card per turn** can be collected.
+  - Stopping on another player's treasure has no effect.
+- A collected treasure is still drawn on its tile, but it is no longer anybody's target.
+- If the target treasure is on the **spare tile**, it cannot be reached for now: that tile has to go back into the board first, for example with your own push.
+- **Going home**: once all your cards are collected, your target becomes your **starting corner**.
+- **Winning**: the **first** player to end their move on their own starting corner after collecting all their cards wins. The game ends immediately.
 
-Ogni giocatore **non vede**:
-- l'obiettivo corrente degli avversari;
-- le carte future di tutti, comprese le proprie.
+### 4.1 Turn limit (training only)
+- If nobody wins within `max_turns` turns (400 by default in the environment, 200 in AlphaZero self-play, 10,000 in the play page), the game is **truncated**.
+- With the `"progress"` setting (the default) the win is shared by the players with the highest fraction of cards collected. With the `"draw"` setting the game ends in a draw.
 
-Le modalità alternative, utili solo per la ricerca, sono:
-- `observability="full"`: si vedono anche gli obiettivi correnti degli avversari;
-- `view_radius=k`: nebbia di guerra intorno alla propria pedina. Non esiste nel gioco reale.
-
----
-
-## 6. Ricompense (solo RL)
-- **Fine partita, a somma zero**: +1 al vincitore e −1/(N−1) a ciascuno degli altri giocatori.
-- **Opzionali, per facilitare l'apprendimento**: un bonus per ogni carta raccolta (`treasure`) e uno shaping basato sulla distanza dal proprio obiettivo (`distance_shaping`). In `RewardConfig` valgono 0 di default; lo script PPO li attiva con i valori 0.1 e 0.05.
+⚠ **Difference**: the real game has no turn limit; it only exists to avoid endless games between weak agents.
 
 ---
 
-## 7. Riepilogo delle differenze dal gioco in scatola
-1. Esiste un limite di turni, usato solo nel training.
-2. Con meno di 4 giocatori si usano comunque tutte le 24 carte, divise in parti uguali, come nel regolamento base.
-3. Il primo a giocare è sempre il giocatore 0 (Giallo), mentre nel regolamento inizia il più giovane.
-4. Tutto il resto segue il regolamento ufficiale e il materiale della scatola: tabellone, tessere, tesori, spinta, pedine che rientrano dal lato opposto, divieto di annullare la spinta precedente, raccolta solo a fine movimento, ritorno a casa.
+## 5. Hidden information (POMDP)
+Every player **sees**:
+- the whole board, the spare tile and every pawn;
+- for each player, how many cards they have collected and how many are left;
+- every card already collected, since collected cards are revealed;
+- their own current card.
+
+Every player **does not see**:
+- the opponents' current targets;
+- the future cards of every deck, including their own.
+
+Alternative modes, for research only:
+- `observability="full"`: the opponents' current targets are visible as well;
+- `view_radius=k`: fog of war around your own pawn. This does not exist in the real game.
+
+---
+
+## 6. Rewards (RL only)
+- **End of game, zero-sum**: +1 to the winner and −1/(N−1) to each other player.
+- **Optional, to ease learning**: a bonus for every collected card (`treasure`) and shaping based on the distance to your own target (`distance_shaping`). Both are 0 by default in `RewardConfig`; the PPO script turns them on with 0.1 and 0.05.
+
+---
+
+## 7. Differences from the boxed game, in short
+1. There is a turn limit, used only in training.
+2. With fewer than 4 players all 24 cards are still used, split evenly, as in the basic rules.
+3. Player 0 (Yellow) always starts, whereas the rulebook has the youngest player start.
+4. Everything else follows the official rules and the components in the box: board, tiles, treasures, the push, pawns coming back in on the opposite side, the ban on undoing the previous push, collecting only at the end of the move, and going home.
