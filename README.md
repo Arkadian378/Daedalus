@@ -44,7 +44,7 @@ pytest -q
 Then open the app:
 
 ```bash
-python -m labyrinth.hub --agent mcts:runs/az2/latest.pt:128
+python -m labyrinth.hub --agent mcts:runs/az2/latest.pt:512 # or any sims steps you like
 # → http://127.0.0.1:8000   (add --host 0.0.0.0 to open it from a laptop or phone on the same network)
 ```
 
