@@ -219,6 +219,65 @@ class Session:
             return d
 
 
+class PlayApp:
+    """HTTP routes of the game page, usable on their own (``main``) or inside the hub."""
+
+    def __init__(self, agent: str, games_dir: Path, agent_delay: float = 0.8):
+        self.agent, self.games_dir, self.agent_delay = agent, Path(games_dir), agent_delay
+        self.games_dir.mkdir(parents=True, exist_ok=True)
+        self.session: Session | None = None
+
+    def page(self) -> bytes:
+        return _PAGE.read_bytes()
+
+    def get(self, path: str, q: dict):
+        """Returns (status, json-able body) or None if the path is not ours."""
+        if path == "/api/state":
+            sess = self.session
+            if sess is None:
+                return 200, {"game": None, "agent": self.agent}
+            reveal = int(q["reveal"][0]) if "reveal" in q else None
+            return 200, {"game": sess.view(reveal), "agent": self.agent}
+        if path == "/api/meta":
+            return 200, {"treasure_names": TREASURE_NAMES, "agent": self.agent}
+        return None
+
+    def post(self, path: str, body: dict):
+        try:
+            if path == "/api/new":
+                seats = [{"name": str(s.get("name") or f"P{i}")[:24], "kind": s["kind"]}
+                         for i, s in enumerate(body["seats"])]
+                if not 2 <= len(seats) <= 4 or any(s["kind"] not in ("human", "agent", "greedy", "random")
+                                                  for s in seats):
+                    raise ValueError("2-4 seats of kind human/agent/greedy/random")
+                if self.session is not None:
+                    self.session.closed = True
+                self.session = Session(seats, self.agent, self.games_dir, body.get("seed"), self.agent_delay,
+                                       bool(body.get("real_cards")))
+                return 200, {"ok": True, "id": self.session.id}
+            if path == "/api/card":
+                self.session.set_card(int(body["seat"]), int(body["card"]))
+                return 200, {"ok": True}
+            if path == "/api/undo_card":
+                self.session.undo_card()
+                return 200, {"ok": True}
+            if path == "/api/action":
+                sess = self.session
+                sess.apply(int(body["seat"]), int(body["action"]), time.time() - sess.turn_started)
+                return 200, {"ok": True}
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            return 400, {"error": str(e)}
+        return None
+
+    def status(self) -> dict:
+        s = self.session
+        if s is None:
+            return {"agent": self.agent, "game": None}
+        st = s.env.state
+        return {"agent": self.agent, "game": {"id": s.id, "turn": int(st.turn), "over": bool(st.done),
+                                              "seats": [x["name"] for x in s.seats]}}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", default="greedy", help="spec of the 'IA' seats: greedy | net:PATH | mcts:PATH:SIMS")
@@ -227,9 +286,7 @@ def main(argv=None):
     ap.add_argument("--games-dir", default="games")
     ap.add_argument("--agent-delay", type=float, default=0.8, help="minimum seconds per agent decision")
     args = ap.parse_args(argv)
-    games_dir = Path(args.games_dir)
-    games_dir.mkdir(parents=True, exist_ok=True)
-    state = {"session": None}
+    app = PlayApp(args.agent, Path(args.games_dir), args.agent_delay)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -247,50 +304,22 @@ def main(argv=None):
 
         def do_GET(self):
             url = urlparse(self.path)
-            q = parse_qs(url.query)
             if url.path in ("/", "/index.html"):
-                return self._send(200, _PAGE.read_bytes(), "text/html; charset=utf-8")
-            if url.path == "/api/state":
-                sess = state["session"]
-                if sess is None:
-                    return self._send(200, {"game": None, "agent": args.agent})
-                reveal = int(q["reveal"][0]) if "reveal" in q else None
-                return self._send(200, {"game": sess.view(reveal), "agent": args.agent})
-            if url.path == "/api/meta":
-                return self._send(200, {"treasure_names": TREASURE_NAMES, "agent": args.agent})
-            self._send(404, {"error": "not found"})
+                return self._send(200, app.page(), "text/html; charset=utf-8")
+            out = app.get(url.path, parse_qs(url.query))
+            self._send(*(out or (404, {"error": "not found"})))
 
         def do_POST(self):
             n = int(self.headers.get("Content-Length", 0))
             try:
                 body = json.loads(self.rfile.read(n) or b"{}")
-                if self.path == "/api/new":
-                    seats = [{"name": str(s.get("name") or f"P{i}")[:24], "kind": s["kind"]}
-                             for i, s in enumerate(body["seats"])]
-                    if not 2 <= len(seats) <= 4 or any(s["kind"] not in ("human", "agent", "greedy", "random")
-                                                      for s in seats):
-                        raise ValueError("2-4 seats of kind human/agent/greedy/random")
-                    if state["session"] is not None:
-                        state["session"].closed = True
-                    state["session"] = Session(seats, args.agent, games_dir, body.get("seed"), args.agent_delay,
-                                               bool(body.get("real_cards")))
-                    return self._send(200, {"ok": True, "id": state["session"].id})
-                if self.path == "/api/card":
-                    state["session"].set_card(int(body["seat"]), int(body["card"]))
-                    return self._send(200, {"ok": True})
-                if self.path == "/api/undo_card":
-                    state["session"].undo_card()
-                    return self._send(200, {"ok": True})
-                if self.path == "/api/action":
-                    sess = state["session"]
-                    sess.apply(int(body["seat"]), int(body["action"]), time.time() - sess.turn_started)
-                    return self._send(200, {"ok": True})
-                self._send(404, {"error": "not found"})
-            except (ValueError, KeyError, TypeError) as e:
-                self._send(400, {"error": str(e)})
+            except ValueError:
+                return self._send(400, {"error": "bad json"})
+            out = app.post(urlparse(self.path).path, body)
+            self._send(*(out or (404, {"error": "not found"})))
 
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
-    print(f"[play] agent = {args.agent}\n[play] open http://{args.host}:{args.port}  (games saved in {games_dir}/)")
+    print(f"[play] agent = {args.agent}\n[play] open http://{args.host}:{args.port}  (games saved in {args.games_dir}/)")
     srv.serve_forever()
 
 

@@ -57,7 +57,53 @@ class Library:
         return out
 
 
-def _lan_addresses() -> list[str]:
+class ReplayApp:
+    """HTTP routes of the replay page, usable on their own (``main``) or inside the hub."""
+
+    def __init__(self, games_dir: Path, files: list[Path] | None = None):
+        self.games_dir = Path(games_dir)
+        self.lib = Library(self.games_dir, [Path(f).resolve() for f in (files or [])])
+        self.first = Path(files[0]).stem if files else None
+
+    def page(self) -> bytes:
+        return _PAGE.read_bytes()
+
+    def get(self, path: str, q: dict):
+        try:
+            if path == "/api/games":
+                return 200, {"games": self.lib.listing(), "folder": str(self.games_dir.resolve()), "open": self.first}
+            if path == "/api/game":
+                f = self.lib.find(q.get("id", [""])[0])
+                if f is None:
+                    return 404, {"error": "game not found"}
+                mtime = f.stat().st_mtime
+                if "since" in q and float(q["since"][0]) >= mtime:
+                    return 200, {"unchanged": True}
+                out = rebuild(json.loads(f.read_text(encoding="utf-8")))
+                out["mtime"] = mtime
+                return 200, out
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            return 400, {"error": f"cannot read the game: {e}"}
+        return None
+
+    def post_raw(self, path: str, raw: bytes):
+        if path != "/api/load":
+            return None
+        try:
+            if len(raw) > 50_000_000:
+                raise ValueError("file too large")
+            out = rebuild(json.loads(raw.decode("utf-8")))
+            out["mtime"] = None
+            return 200, out
+        except (ValueError, KeyError, TypeError, IndexError) as e:
+            return 400, {"error": f"not a Labyrinth game file ({e})"}
+
+    def status(self) -> dict:
+        games = self.lib.listing()
+        return {"count": len(games), "live": sum(g["live"] for g in games)}
+
+
+def lan_addresses() -> list[str]:
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("10.255.255.255", 1))  # no packet is sent: it only picks the LAN interface
@@ -75,8 +121,7 @@ def main(argv=None):
     ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to reach it from other devices on the LAN")
     ap.add_argument("--port", type=int, default=8001)
     args = ap.parse_args(argv)
-    lib = Library(Path(args.games_dir), [Path(f).resolve() for f in args.files])
-    first = Path(args.files[0]).stem if args.files else None
+    app = ReplayApp(Path(args.games_dir), args.files)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -94,45 +139,19 @@ def main(argv=None):
 
         def do_GET(self):
             url = urlparse(self.path)
-            q = parse_qs(url.query)
-            try:
-                if url.path in ("/", "/index.html"):
-                    return self._send(200, _PAGE.read_bytes(), "text/html; charset=utf-8")
-                if url.path == "/api/games":
-                    return self._send(200, {"games": lib.listing(), "folder": str(Path(args.games_dir).resolve()),
-                                            "open": first})
-                if url.path == "/api/game":
-                    path = lib.find(q.get("id", [""])[0])
-                    if path is None:
-                        return self._send(404, {"error": "game not found"})
-                    mtime = path.stat().st_mtime
-                    if "since" in q and float(q["since"][0]) >= mtime:
-                        return self._send(200, {"unchanged": True})
-                    out = rebuild(json.loads(path.read_text(encoding="utf-8")))
-                    out["mtime"] = mtime
-                    return self._send(200, out)
-                self._send(404, {"error": "not found"})
-            except (OSError, ValueError, KeyError, TypeError) as e:
-                self._send(400, {"error": f"cannot read the game: {e}"})
+            if url.path in ("/", "/index.html"):
+                return self._send(200, app.page(), "text/html; charset=utf-8")
+            self._send(*(app.get(url.path, parse_qs(url.query)) or (404, {"error": "not found"})))
 
         def do_POST(self):
-            if self.path != "/api/load":
-                return self._send(404, {"error": "not found"})
-            try:
-                n = int(self.headers.get("Content-Length", 0))
-                if n > 50_000_000:
-                    raise ValueError("file too large")
-                out = rebuild(json.loads(self.rfile.read(n).decode("utf-8")))
-                out["mtime"] = None
-                self._send(200, out)
-            except (ValueError, KeyError, TypeError, IndexError) as e:
-                self._send(400, {"error": f"not a Labyrinth game file ({e})"})
+            n = int(self.headers.get("Content-Length", 0))
+            self._send(*(app.post_raw(urlparse(self.path).path, self.rfile.read(n)) or (404, {"error": "not found"})))
 
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"[replay] games from {Path(args.games_dir).resolve()}")
     print(f"[replay] open http://127.0.0.1:{args.port}")
     if args.host == "0.0.0.0":
-        for ip in _lan_addresses():
+        for ip in lan_addresses():
             print(f"[replay] from another device: http://{ip}:{args.port}")
     try:
         srv.serve_forever()

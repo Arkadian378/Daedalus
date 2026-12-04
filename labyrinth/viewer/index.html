@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RAVEN · Live training</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -77,13 +78,37 @@
   .chart .ttl b { color:var(--fg); font-variant-numeric:tabular-nums; }
   .chart canvas { width:100%; height:120px; display:block; margin-top:4px; }
   .tip { position:absolute; pointer-events:none; background:#0d0c11f0; border:1px solid #ffffff22; border-radius:8px; padding:4px 8px; font-size:12px; white-space:nowrap; z-index:5; }
+
+  .minilogo { width:26px; height:26px; flex:none; }
+  a.brandlink { display:inline-flex; align-items:center; gap:8px; text-decoration:none; }
+  #runbox .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  #runbox .row button { padding:7px 12px; font-size:13.5px; }
+  #runstate { display:flex; align-items:center; gap:8px; font-weight:600; }
+  #runstate i { width:8px; height:8px; border-radius:50%; background:#ffffff30; flex:none; }
+  #runstate i.on { background:#7ad48a; box-shadow:0 0 0 3px #7ad48a22; }
+  #runstate i.stop { background:#e8c170; }
+  #runinfo { font-size:13px; color:var(--muted); margin-top:4px; word-break:break-word; }
+  #runinfo code { font-size:12px; color:#cfc6b4; }
+  #logbox { grid-column:1 / -1; }
+  #log { margin:0; max-height:260px; overflow:auto; font:12px/1.5 ui-monospace, Consolas, monospace; color:#cfc6b4; white-space:pre-wrap; word-break:break-all; }
+  .overlay { position:fixed; inset:0; background:#05040acc; backdrop-filter:blur(6px); display:grid; place-items:center; z-index:20; padding:16px; }
+  .modal { width:min(620px, 100%); max-height:92vh; overflow:auto; }
+  .modal h3 { margin:0 0 4px; font-size:22px; }
+  .form { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px 12px; margin-top:14px; }
+  .form label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+  .form label.wide { grid-column:1 / -1; }
+  .form input[type=text], .form input[type=number] { background:#0005; border:1px solid var(--line); border-radius:10px; padding:8px 10px; color:var(--fg); font:inherit; font-size:14px; }
+  .form .checks { grid-column:1 / -1; display:flex; gap:18px; flex-wrap:wrap; }
+  .form .checks label { flex-direction:row; font-size:13px; }
+  .modal .actions { display:flex; gap:10px; justify-content:flex-end; margin-top:18px; }
+  #cmdpreview { font:12px ui-monospace, Consolas, monospace; color:#cfc6b4; background:#0006; border-radius:10px; padding:8px 10px; margin-top:12px; word-break:break-all; }
   @media (max-width: 900px) { #game { grid-template-columns:1fr; padding:10px 12px 24px; } }
 </style>
 </head>
 <body>
 <section id="game">
   <div class="topbar">
-    <span class="brand serif">RAVEN</span><span class="badge live">LIVE TRAINING</span>
+    <a class="brandlink" id="brand"><svg class="minilogo" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="lgv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c9"/><stop offset=".45" stop-color="#e8c170"/><stop offset="1" stop-color="#9c6f27"/></linearGradient></defs><path fill="url(#lgv)" d="M74 37 C88 38 100 49 105 65 C99 61 90 59 79 58 C74 64 68 68 62 71 L54 91 L50 71 L33 82 L41 61 L19 65 L36 50 L14 42 L37 39 L20 26 L45 31 C55 25 67 28 74 37 Z"/><path d="M58 44 L71 39.5 L66 47 Z" fill="#0d0c10"/></svg><span class="brand serif">RAVEN</span></a><span class="badge live">LIVE TRAINING</span>
     <span class="spacer"></span>
     <span class="muted" id="status">connecting…</span>
   </div>
@@ -103,6 +128,17 @@
     </div>
   </div>
   <div id="side">
+    <div class="panel hidden" id="runbox">
+      <div class="label">Training run</div>
+      <div id="runstate"><i></i><span>…</span></div>
+      <div id="runinfo"></div>
+      <div class="row">
+        <button class="btn-gold" id="newrun">Start a run…</button>
+        <button id="stoprun" class="hidden">Stop</button>
+        <button id="killrun" class="hidden" title="Kills the process and its workers at once">Force stop</button>
+        <select id="watch" title="Run whose metrics are shown" style="background:#0005; border:1px solid var(--line); border-radius:10px; padding:6px 8px; color:var(--fg); max-width:100%"></select>
+      </div>
+    </div>
     <div class="panel" id="turnbox"><div id="turn">Waiting for the first game…</div><div id="hint"></div></div>
     <div class="panel">
       <div style="display:flex; gap:12px; align-items:flex-start">
@@ -112,11 +148,43 @@
     </div>
     <div class="panel"><div class="label">Players</div><div id="players"></div></div>
   </div>
+  <div class="panel hidden" id="logbox"><div class="label">Training output</div><pre id="log"></pre></div>
   <div class="panel" id="metrics">
     <div class="label">Training metrics</div>
     <div id="charts"><span class="muted" style="font-size:13px">No metrics yet: they appear at the end of each iteration.</span></div>
   </div>
 </section>
+
+<div class="overlay hidden" id="runform">
+  <div class="panel modal">
+    <h3 class="serif">Start a training run</h3>
+    <div class="muted" style="font-size:13px">AlphaZero self-play. Each iteration is saved when it ends: <b>Stop</b> works like Ctrl+C and the run continues later with “resume”.</div>
+    <div class="form">
+      <label class="wide">Start from (checkpoint)<input type="text" name="init" list="ckpts" placeholder="runs/az2/latest.pt"></label>
+      <label class="wide">Run folder<input type="text" name="out" placeholder="runs/az4"></label>
+      <label>Iterations<input type="number" name="iterations"></label>
+      <label>Games per iteration<input type="number" name="games_per_iter"></label>
+      <label>Simulations<input type="number" name="sims"></label>
+      <label>Fast simulations<input type="number" name="fast_sims"></label>
+      <label>Full-search probability<input type="number" step="0.05" name="full_prob"></label>
+      <label>Sample reuse<input type="number" step="1" name="reuse"></label>
+      <label>Learning rate<input type="text" name="lr"></label>
+      <label>Final learning rate<input type="text" name="lr_final"></label>
+      <label>Win discount per turn<input type="number" step="0.005" name="win_discount"></label>
+      <label>Workers<input type="number" name="workers"></label>
+      <label>Evaluate every (0 = never)<input type="number" name="eval_every"></label>
+      <label class="wide">Other arguments<input type="text" name="extra" placeholder="e.g. --seed 3"></label>
+      <div class="checks">
+        <label class="switch"><input type="checkbox" name="resume"> resume this run folder</label>
+        <label class="switch"><input type="checkbox" name="cpu_selfplay"> self-play on CPU (if CUDA gives trouble)</label>
+      </div>
+    </div>
+    <div id="cmdpreview"></div>
+    <div class="actions"><button id="cancelrun">Cancel</button><button class="btn-gold" id="startrun">Start</button></div>
+  </div>
+</div>
+<datalist id="ckpts"></datalist>
+<div id="toast" class="hidden" style="position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#2a1717; border:1px solid #ff6b6b66; color:#ffd6d6; padding:10px 16px; border-radius:12px; z-index:30"></div>
 
 <script>
 const COLORS = ["#f2c230", "#e5483f", "#3d82e6", "#34b257"];
@@ -213,12 +281,14 @@ function tick() {
 async function pollFrames() {
   try {
     const js = await (await fetch(`/frames?since=${lastSeq}`)).json();
+    if (js.latest < lastSeq) lastSeq = 0;   // a new run restarted the counter
     if (js.frames.length) { lastSeq = js.frames[js.frames.length - 1].seq; queue.push(...js.frames); }
     if ($("follow").checked && queue.length > 300) {   // too far behind: jump to the start of the newest game in the queue
       const ep = queue[queue.length - 1].episode, i = queue.findIndex(f => f.episode === ep);
       queue = queue.slice(i);
     }
-    $("status").textContent = `${queue.length} moves queued · frame #${js.latest}`;
+    $("status").textContent = js.offline ? "no live games right now" : `${queue.length} moves queued · frame #${js.latest}`;
+    if (!cur) $("hint").textContent = js.offline ? "Games appear here while a run is going: one game is shown at the end of each iteration." : "";
   } catch (e) { $("status").textContent = "disconnected, retrying…"; }
   setTimeout(pollFrames, 400);
 }
@@ -400,9 +470,91 @@ function drawMetrics() {
 }
 async function pollMetrics() {
   try { const js = await (await fetch(`/metrics?since=${metricsNext}`)).json();
-    metricsNext = js.next; if (js.metrics.length) { metrics.push(...js.metrics); drawMetrics(); } } catch (e) {}
+    if (js.replace) {   // the hub sends the whole history of the run folder
+      const key = JSON.stringify(js.metrics);
+      if (key !== pollMetrics.key) { pollMetrics.key = key; metrics = js.metrics; metricsNext = 0; drawMetrics(); }
+    } else { metricsNext = js.next; if (js.metrics.length) { metrics.push(...js.metrics); drawMetrics(); } } } catch (e) {}
   setTimeout(pollMetrics, 2000);
 }
+
+// ---------------------------------------------------------------- training control (only when served by the hub)
+const DEFAULTS = { init: "runs/az2/latest.pt", out: "runs/az4", iterations: 30, games_per_iter: 64, sims: 128, fast_sims: 32, full_prob: 0.25,
+  reuse: 8, lr: "1e-4", lr_final: "1e-5", win_discount: 0.99, workers: 8, eval_every: 0, extra: "", resume: false, cpu_selfplay: false };
+const FLAGS = { init: "--init", out: "--out", iterations: "--iterations", games_per_iter: "--games-per-iter", sims: "--sims", fast_sims: "--fast-sims",
+  full_prob: "--full-prob", reuse: "--reuse", lr: "--lr", lr_final: "--lr-final", win_discount: "--win-discount", workers: "--workers", eval_every: "--eval-every" };
+let hub = false, T = null, shownOut = null;
+function toast(m) { const t = $("toast"); t.textContent = m; t.classList.remove("hidden"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add("hidden"), 4000); }
+const form = () => Object.fromEntries([...document.querySelectorAll("#runform [name]")].map(el => [el.name, el.type === "checkbox" ? el.checked : el.value]));
+function fillForm(v) { document.querySelectorAll("#runform [name]").forEach(el => { const x = v[el.name] ?? DEFAULTS[el.name]; if (el.type === "checkbox") el.checked = !!x; else el.value = x ?? ""; }); preview(); }
+function preview() {
+  const f = form(), parts = ["python -m train.alphazero"];
+  for (const [k, fl] of Object.entries(FLAGS)) if (String(f[k]).trim() !== "") parts.push(fl, f[k]);
+  if (f.resume) parts.push("--resume"); if (f.cpu_selfplay) parts.push("--selfplay-device cpu"); if (f.extra) parts.push(f.extra);
+  $("cmdpreview").textContent = parts.join(" ");
+}
+document.querySelectorAll("#runform [name]").forEach(el => el.oninput = el.onchange = preview);
+$("newrun").onclick = async () => {
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem("raven.train") || "{}"); } catch (e) {}
+  fillForm(saved); $("runform").classList.remove("hidden");
+};
+$("cancelrun").onclick = () => $("runform").classList.add("hidden");
+$("startrun").onclick = async () => {
+  const f = form(); localStorage.setItem("raven.train", JSON.stringify(f));
+  $("startrun").disabled = true;
+  try {
+    const r = await fetch("/api/train/start", { method: "POST", body: JSON.stringify(f) }), js = await r.json();
+    if (!r.ok) return toast(js.error);
+    $("runform").classList.add("hidden"); queue = []; resetMetrics(); refreshRun();
+  } finally { $("startrun").disabled = false; }
+};
+$("stoprun").onclick = async () => { await fetch("/api/train/stop", { method: "POST", body: "{}" }); refreshRun(); };
+$("killrun").onclick = async () => { await fetch("/api/train/stop", { method: "POST", body: JSON.stringify({ force: true }) }); refreshRun(); };
+$("watch").onchange = async () => {
+  const r = await fetch("/api/train/watch", { method: "POST", body: JSON.stringify({ folder: $("watch").value }) });
+  if (!r.ok) { toast((await r.json()).error); }
+  resetMetrics(); refreshRun();
+};
+function resetMetrics() { metrics = []; metricsNext = 0; pollMetrics.key = null; for (const k in charts) { charts[k].d.remove(); delete charts[k]; }
+  $("charts").innerHTML = `<span class="muted" style="font-size:13px">No metrics yet: they appear at the end of each iteration.</span>`; }
+const dur = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${m} min` : `${m} min`; };
+async function refreshRun() {
+  try {
+    const t = await (await fetch("/api/train/status")).json(); T = t;
+    if (shownOut !== null && t.out !== shownOut) resetMetrics();
+    shownOut = t.out;
+    const it = t.last && t.last.iteration;
+    $("runstate").innerHTML = `<i class="${t.stopping ? "stop" : t.running ? "on" : ""}"></i><span>${t.stopping ? "Stopping…" : t.running ? "Running" : "Idle"}</span>`;
+    const bits = [];
+    if (t.out) bits.push(`Folder <code>${esc(t.out)}</code>`);
+    if (it) bits.push(`iteration ${it}${t.last.time ? ` · ${dur(t.last.time)} in` : ""}`);
+    if (t.running && t.started) bits.push(`started ${dur(Date.now() / 1000 - t.started)} ago`);
+    if (!t.running && t.returncode !== null && t.returncode !== 0 && !t.stopping) bits.push(`<span style="color:#ffb4a8">the last run ended with an error: see the output below</span>`);
+    if (t.running && !it) bits.push("the first metrics arrive when the first iteration ends");
+    $("runinfo").innerHTML = bits.join(" · ");
+    $("newrun").classList.toggle("hidden", t.running);
+    $("stoprun").classList.toggle("hidden", !t.running || t.stopping);
+    $("killrun").classList.toggle("hidden", !(t.stopping && t.stopping_for > 20));
+    $("watch").classList.toggle("hidden", t.running);
+    const lg = await (await fetch("/api/train/log")).json();
+    $("logbox").classList.toggle("hidden", !lg.log);
+    if (lg.log && $("log").textContent !== lg.log) { const end = $("log").scrollTop + $("log").clientHeight >= $("log").scrollHeight - 8;
+      $("log").textContent = lg.log; if (end) $("log").scrollTop = $("log").scrollHeight; }
+  } catch (e) {}
+}
+async function loadRuns() {
+  try {
+    const js = await (await fetch("/api/train/runs")).json(), runs = js.runs.filter(r => !r.file);
+    $("ckpts").innerHTML = js.runs.flatMap(r => r.file ? [r.path] : [r.latest && r.path + "/latest.pt", r.best && r.path + "/best.pt"].filter(Boolean))
+      .map(p => `<option value="${esc(p)}">`).join("");
+    $("watch").innerHTML = (runs.length ? runs : [{ path: "", iterations: 0 }]).map(r => `<option value="${esc(r.path)}" ${T && T.out === r.path ? "selected" : ""}>${r.path ? `metrics of ${esc(r.path)} (${r.iterations} it.)` : "no runs yet"}</option>`).join("");
+  } catch (e) {}
+}
+fetch("/api/hub").then(r => r.ok ? r.json() : null).then(async h => {
+  if (!h || !h.hub) return;
+  hub = true; $("brand").href = "/"; $("runbox").classList.remove("hidden");
+  await refreshRun(); loadRuns(); setInterval(refreshRun, 2500); setInterval(loadRuns, 15000);
+}).catch(() => {});
+
 pollFrames(); pollMetrics(); tick(); draw();
 </script>
 </body>

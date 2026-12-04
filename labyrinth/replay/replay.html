@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RAVEN · Replay</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -39,12 +40,23 @@
 
   /* ------------------------------------------------ library */
   #library { max-width:900px; margin:0 auto; padding:34px 16px 50px; }
-  .logo { text-align:center; margin-bottom:26px; }
-  .logo .crest { width:96px; height:96px; margin:0 auto 6px; filter:drop-shadow(0 10px 30px #e8c17044); animation:float 5s ease-in-out infinite; }
-  .logo h1 { font-size:clamp(40px, 8vw, 68px); margin:0; line-height:1; font-weight:800;
-    background:linear-gradient(180deg, #fff3d1, #e8c170 55%, #a87a2e); -webkit-background-clip:text; background-clip:text; color:transparent; }
-  .logo p { margin:8px 0 0; color:var(--muted); letter-spacing:.3em; text-transform:uppercase; font-size:12px; }
-  @keyframes float { 50% { transform:translateY(-8px) rotate(-2deg); } }
+
+  .intro { text-align:center; display:flex; flex-direction:column; align-items:center; }
+  .intro .mark { width:104px; height:104px; }
+  .intro .mark .ring { transform-origin:60px 60px; animation:turn 80s linear infinite; }
+  .intro .mark .eye { animation:glint 6s ease-in-out infinite; transform-origin:66.5px 42.5px; }
+  @keyframes turn { to { transform:rotate(360deg); } }
+  @keyframes glint { 0%, 88%, 100% { opacity:1; transform:scale(1); } 93% { opacity:.2; transform:scale(.4); } }
+  .intro h1 { font-family:Cinzel, Georgia, serif; font-weight:700; font-size:38px; letter-spacing:.32em; margin:16px 0 0 .32em; line-height:1; color:#f3dfae; background:none; -webkit-text-fill-color:currentColor; }
+  .intro .sub { color:var(--muted); font-size:12px; letter-spacing:.28em; text-transform:uppercase; margin-top:10px; }
+  .intro .rule { width:44px; height:1px; background:linear-gradient(90deg, transparent, var(--gold), transparent); margin:22px 0 0; }
+  .homelink { position:fixed; top:16px; left:18px; z-index:5; display:inline-flex; align-items:center; gap:8px; color:var(--muted); text-decoration:none; font-size:13px;
+    padding:7px 12px 7px 8px; border:1px solid var(--line); border-radius:12px; background:#ffffff08; transition:color .2s, border-color .2s; }
+  .homelink:hover { color:var(--fg); border-color:#e8c17055; }
+  .minilogo { width:22px; height:22px; flex:none; }
+  a.brandlink { display:inline-flex; align-items:center; gap:8px; text-decoration:none; }
+  a.brandlink .minilogo { width:26px; height:26px; }
+  .intro { margin-bottom:28px; }
   #drop { border:1.5px dashed #ffffff30; border-radius:16px; padding:16px; text-align:center; color:var(--muted); cursor:pointer; margin-bottom:18px; transition:background .2s, border-color .2s; }
   #drop.over, #drop:hover { border-color:var(--gold); background:#e8c1700f; color:var(--fg); }
   #games { display:flex; flex-direction:column; gap:10px; }
@@ -117,16 +129,29 @@
 
 <!-- ============================================================ LIBRARY -->
 <section id="library">
-  <div class="logo">
-    <svg class="crest" viewBox="0 0 120 120" aria-hidden="true">
-      <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3d1"/><stop offset=".6" stop-color="#e8c170"/><stop offset="1" stop-color="#9c6f27"/></linearGradient></defs>
-      <rect x="8" y="8" width="104" height="104" rx="22" fill="#1b1922" stroke="url(#g)" stroke-width="3"/>
-      <path d="M30 30h20v20H30zM70 30h20v20H70zM30 70h20v20H30z" fill="none" stroke="#e8c17055" stroke-width="2"/>
-      <path d="M26 74c10-4 18-16 26-28 6-9 14-16 26-16 8 0 13 4 16 8l-8 3c4 3 6 7 6 12-6-3-11-3-16 0-6 8-10 18-20 24-8 5-20 6-30-3z" fill="url(#g)"/>
-      <circle cx="80" cy="38" r="2.6" fill="#1b1922"/>
-    </svg>
-    <h1 class="serif">RAVEN</h1>
-    <p>Game replays</p>
+  <a class="homelink hidden" data-home href="/"><svg class="minilogo" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="lgh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c9"/><stop offset=".45" stop-color="#e8c170"/><stop offset="1" stop-color="#9c6f27"/></linearGradient></defs><path fill="url(#lgh)" d="M74 37 C88 38 100 49 105 65 C99 61 90 59 79 58 C74 64 68 68 62 71 L54 91 L50 71 L33 82 L41 61 L19 65 L36 50 L14 42 L37 39 L20 26 L45 31 C55 25 67 28 74 37 Z"/><path d="M58 44 L71 39.5 L66 47 Z" fill="#0d0c10"/></svg>Home</a>
+  <div class="intro">
+    <svg class="mark" viewBox="0 0 120 120" aria-label="RAVEN">
+    <defs><linearGradient id="lgr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c9"/><stop offset=".45" stop-color="#e8c170"/><stop offset="1" stop-color="#9c6f27"/></linearGradient></defs>
+    <g class="ring">
+      <g fill="none" stroke="url(#lgr)" stroke-linecap="round" stroke-width="2.2">
+        <path d="M60 4 A56 56 0 0 1 115.2 50.3"/><path d="M115.2 69.7 A56 56 0 0 1 21.4 100.6"/><path d="M10.6 86 A56 56 0 0 1 40.8 7.4"/>
+        <path d="M60 4 V11"/><path d="M115.2 69.7 L108.3 68.5"/><path d="M10.6 86 L16.8 82.6"/>
+      </g>
+      <g fill="none" stroke="url(#lgr)" stroke-linecap="round" stroke-width="1.4" opacity=".6">
+        <path d="M60 11 A49 49 0 0 0 16.8 82.6"/><path d="M30 99 A49 49 0 0 0 108.3 68.5"/>
+      </g>
+    </g>
+    <path fill="url(#lgr)" d="M74 37 C88 38 100 49 105 65 C99 61 90 59 79 58 C74 64 68 68 62 71 L54 91 L50 71 L33 82 L41 61 L19 65 L36 50 L14 42 L37 39 L20 26 L45 31 C55 25 67 28 74 37 Z"/>
+    <g fill="none" stroke="#0d0c10" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M80 55 C88 55 96 57 101 60" stroke-width="2"/><path d="M48 32 C55 41 56 52 50 63" stroke-width="1.8"/>
+    </g>
+    <path d="M58 44 L71 39.5 L66 47 Z" fill="#0d0c10"/>
+    <path class="eye" d="M66.5 40.6 L68.4 42.5 L66.5 44.4 L64.6 42.5 Z" fill="#fff6dc"/>
+  </svg>
+    <h1>RAVEN</h1>
+    <div class="sub">Game replays</div>
+    <div class="rule"></div>
   </div>
   <div id="drop">📂 Drop a game file here, or click to open one<input type="file" id="file" accept=".json,application/json" class="hidden"></div>
   <div class="label">Saved games</div>
@@ -138,7 +163,7 @@
 <section id="game" class="hidden">
   <div class="topbar">
     <button id="back">☰ Games</button>
-    <span class="brand serif">RAVEN</span><span class="badge">REPLAY</span><span class="badge live hidden" id="livebadge">LIVE</span>
+    <a class="brandlink" href="#" id="brand"><svg class="minilogo" viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="lgg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c9"/><stop offset=".45" stop-color="#e8c170"/><stop offset="1" stop-color="#9c6f27"/></linearGradient></defs><path fill="url(#lgg)" d="M74 37 C88 38 100 49 105 65 C99 61 90 59 79 58 C74 64 68 68 62 71 L54 91 L50 71 L33 82 L41 61 L19 65 L36 50 L14 42 L37 39 L20 26 L45 31 C55 25 67 28 74 37 Z"/><path d="M58 44 L71 39.5 L66 47 Z" fill="#0d0c10"/></svg><span class="brand serif">RAVEN</span></a><span class="badge">REPLAY</span><span class="badge live hidden" id="livebadge">LIVE</span>
     <span class="spacer"></span>
     <span class="muted" id="gameid" style="font-size:12px"></span>
   </div>
@@ -203,7 +228,7 @@ const W = 640, M = 50, S = (W - 2 * M) / 7;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
 
 // R = rebuilt game {meta, events, frames}; idx = shown position (frames[idx] = before events[idx])
-let R = null, gid = null, idx = 0, playing = false, view = "library", A = null, timer = 0, confettiDone = false;
+let isHub = false, R = null, gid = null, idx = 0, playing = false, view = "library", A = null, timer = 0, confettiDone = false;
 const speed = () => +$("speed").value;
 
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add("hidden"), 3500); }
@@ -255,6 +280,7 @@ function start(js, id, at) {
   $("warn").innerHTML = R.warnings.map(esc).join("<br>");
   show("game"); refresh();
 }
+$("brand").onclick = e => { if (isHub) { location.href = "/"; } e.preventDefault(); if (!isHub) $("back").click(); };
 $("back").onclick = () => { history.replaceState(null, "", location.pathname); show("library"); };
 
 // ---------------------------------------------------------------- live follow
@@ -574,6 +600,11 @@ function confetti() {
     c.style.animationDuration = 2.5 + Math.random() * 2.5 + "s"; c.style.animationDelay = Math.random() * .8 + "s";
     document.body.appendChild(c); setTimeout(() => c.remove(), 6000); }
 }
+
+
+// served by the RAVEN hub? then the logo and the home button lead back to the main menu
+fetch("/api/hub").then(r => r.ok ? r.json() : null).then(h => { if (!h || !h.hub) return; isHub = true;
+  document.querySelectorAll("[data-home]").forEach(el => { el.classList.remove("hidden"); if (el.tagName === "A") el.href = "/"; }); }).catch(() => {});
 
 // ---------------------------------------------------------------- start: #<game id>@<step> opens a game directly
 loadList();

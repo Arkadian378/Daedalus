@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAVEN</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#0d0c10; --fg:#efe9dd; --muted:#9a95a6; --line:#ffffff12; --gold:#e8c170; --gold2:#b8893a; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; color:var(--fg); font:15px/1.5 Inter, system-ui, sans-serif; background:var(--bg); overflow-x:hidden; }
+  /* faint labyrinth in the background, fading towards the edges */
+  .maze { position:fixed; inset:-40px; z-index:0; opacity:.07; pointer-events:none;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' fill='none' stroke='%23e8c170' stroke-width='1.2'%3E%3Cpath d='M0 24h24v24M48 0v24h24M96 48H72v24M24 72v24M48 48h24M24 48h24v24h24v24'/%3E%3C/svg%3E");
+    -webkit-mask-image:radial-gradient(closest-side, #000 30%, transparent); mask-image:radial-gradient(closest-side, #000 30%, transparent);
+    animation:drift 90s linear infinite; }
+  @keyframes drift { to { transform:translate(96px, 96px); } }
+  .glow { position:fixed; left:50%; top:30%; width:900px; height:600px; transform:translate(-50%, -50%); z-index:0; pointer-events:none;
+    background:radial-gradient(closest-side, #e8c17014, transparent); }
+  main { position:relative; z-index:1; min-height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:48px 20px 32px; }
+
+  .mark { width:128px; height:128px; }
+  .mark .ring { transform-origin:60px 60px; animation:turn 80s linear infinite; }
+  .mark .eye { animation:glint 6s ease-in-out infinite; transform-origin:66.5px 42.5px; }
+  @keyframes turn { to { transform:rotate(360deg); } }
+  @keyframes glint { 0%, 88%, 100% { opacity:1; transform:scale(1); } 93% { opacity:.2; transform:scale(.4); } }
+  h1 { font-family:Cinzel, Georgia, serif; font-weight:700; font-size:44px; letter-spacing:.32em; margin:18px 0 0 .32em; line-height:1; color:#f3dfae; }
+  .sub { color:var(--muted); font-size:12.5px; letter-spacing:.28em; text-transform:uppercase; margin-top:12px; }
+  .rule { width:44px; height:1px; background:linear-gradient(90deg, transparent, var(--gold), transparent); margin:26px 0 34px; }
+
+  .doors { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px; width:min(900px, 100%); }
+  .door { position:relative; display:flex; flex-direction:column; gap:10px; padding:22px 22px 18px; border-radius:16px; text-decoration:none; color:inherit;
+    background:linear-gradient(180deg, #ffffff07, #ffffff03); border:1px solid var(--line); overflow:hidden;
+    transition:border-color .25s, transform .25s, background .25s; }
+  .door::after { content:""; position:absolute; left:22px; right:22px; bottom:0; height:1px; background:var(--gold); transform:scaleX(0); transform-origin:left; transition:transform .35s ease; }
+  .door:hover, .door:focus-visible { border-color:#e8c17055; transform:translateY(-2px); background:linear-gradient(180deg, #e8c1700d, #ffffff03); outline:none; }
+  .door:hover::after, .door:focus-visible::after { transform:scaleX(1); }
+  .door svg { width:28px; height:28px; stroke:var(--gold); fill:none; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+  .door h2 { margin:4px 0 0; font-size:17px; font-weight:600; display:flex; align-items:center; gap:8px; }
+  .door h2 kbd { margin-left:auto; font:500 11px Inter, sans-serif; color:var(--muted); border:1px solid var(--line); border-radius:6px; padding:1px 6px; }
+  .door p { margin:0; color:var(--muted); font-size:13.5px; }
+  .door .st { margin-top:auto; padding-top:12px; font-size:12.5px; color:var(--muted); display:flex; align-items:center; gap:8px; min-height:30px; }
+  .door .st i { width:7px; height:7px; border-radius:50%; background:#ffffff30; flex:none; }
+  .door .st i.on { background:#7ad48a; box-shadow:0 0 0 3px #7ad48a22; animation:pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 6px #7ad48a00; } }
+  .door .st b { color:var(--fg); font-weight:500; }
+
+  footer { margin-top:34px; font-size:12px; color:var(--muted); text-align:center; display:flex; flex-direction:column; gap:4px; }
+  footer code { font:inherit; color:#cfc6b4; }
+  .reveal { opacity:0; transform:translateY(8px); animation:in .7s ease forwards; }
+  .reveal.d1 { animation-delay:.08s; } .reveal.d2 { animation-delay:.16s; } .reveal.d3 { animation-delay:.24s; } .reveal.d4 { animation-delay:.32s; }
+  @keyframes in { to { opacity:1; transform:none; } }
+  @media (max-width: 760px) { .doors { grid-template-columns:1fr; } h1 { font-size:36px; } .door h2 kbd { display:none; } }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } .reveal { opacity:1; transform:none; } }
+</style>
+</head>
+<body>
+<div class="maze"></div><div class="glow"></div>
+<main>
+  <svg class="mark reveal" viewBox="0 0 120 120" aria-label="RAVEN">
+    <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c9"/><stop offset=".45" stop-color="#e8c170"/><stop offset="1" stop-color="#9c6f27"/></linearGradient></defs>
+    <g class="ring">
+      <g fill="none" stroke="url(#lg)" stroke-linecap="round" stroke-width="2.2">
+        <path d="M60 4 A56 56 0 0 1 115.2 50.3"/><path d="M115.2 69.7 A56 56 0 0 1 21.4 100.6"/><path d="M10.6 86 A56 56 0 0 1 40.8 7.4"/>
+        <path d="M60 4 V11"/><path d="M115.2 69.7 L108.3 68.5"/><path d="M10.6 86 L16.8 82.6"/>
+      </g>
+      <g fill="none" stroke="url(#lg)" stroke-linecap="round" stroke-width="1.4" opacity=".6">
+        <path d="M60 11 A49 49 0 0 0 16.8 82.6"/><path d="M30 99 A49 49 0 0 0 108.3 68.5"/>
+      </g>
+    </g>
+    <path fill="url(#lg)" d="M74 37 C88 38 100 49 105 65 C99 61 90 59 79 58 C74 64 68 68 62 71 L54 91 L50 71 L33 82 L41 61 L19 65 L36 50 L14 42 L37 39 L20 26 L45 31 C55 25 67 28 74 37 Z"/>
+    <g fill="none" stroke="#0d0c10" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M80 55 C88 55 96 57 101 60" stroke-width="2"/><path d="M48 32 C55 41 56 52 50 63" stroke-width="1.8"/>
+    </g>
+    <path d="M58 44 L71 39.5 L66 47 Z" fill="#0d0c10"/>
+    <path class="eye" d="M66.5 40.6 L68.4 42.5 L66.5 44.4 L64.6 42.5 Z" fill="#fff6dc"/>
+  </svg>
+  <h1 class="reveal d1">RAVEN</h1>
+  <div class="sub reveal d1">a Labyrinth agent</div>
+  <div class="rule reveal d2"></div>
+
+  <nav class="doors">
+    <a class="door reveal d2" href="/play">
+      <svg viewBox="0 0 28 28"><circle cx="14" cy="7.5" r="3.5"/><path d="M10.5 13h7l-1.5 7h-4zM7.5 23.5h13"/></svg>
+      <h2>Play <kbd>1</kbd></h2>
+      <p>A game against RAVEN, alone or with friends at the table.</p>
+      <div class="st" id="st-play"><i></i><span>&nbsp;</span></div>
+    </a>
+    <a class="door reveal d3" href="/replay">
+      <svg viewBox="0 0 28 28"><path d="M5 14a9 9 0 1 0 2.6-6.4"/><path d="M5 4.5v4h4"/><path d="M12 10.5v7l5.5-3.5z"/></svg>
+      <h2>Replays <kbd>2</kbd></h2>
+      <p>Watch any saved game again, move by move.</p>
+      <div class="st" id="st-replay"><i></i><span>&nbsp;</span></div>
+    </a>
+    <a class="door reveal d4" href="/live">
+      <svg viewBox="0 0 28 28"><path d="M3.5 19.5l5-6 4 3.5 5-8 3.5 4.5 3.5-3"/><path d="M3.5 23.5h21"/></svg>
+      <h2>Training <kbd>3</kbd></h2>
+      <p>Start or stop a run, follow its games and metrics.</p>
+      <div class="st" id="st-train"><i></i><span>&nbsp;</span></div>
+    </a>
+  </nav>
+  <footer class="reveal d4"><span id="agent"></span><span id="lan"></span></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const st = (id, on, html) => { $(id).innerHTML = `<i class="${on ? "on" : ""}"></i><span>${html}</span>`; };
+function agentText(a) {
+  const [kind, path, sims] = (a || "").split(":");
+  const name = (path || "").split(/[\\/]/).slice(-2).join("/");
+  return kind === "mcts" ? `${esc(name)} · ${sims || 200} sims` : kind === "net" ? `${esc(name)} · network only` : esc(a);
+}
+async function refresh() {
+  try {
+    const h = await (await fetch("/api/hub")).json();
+    const g = h.play.game;
+    st("st-play", g && !g.over, g && !g.over ? `Game in progress · <b>turn ${g.turn + 1}</b>` : `RAVEN: <b>${agentText(h.play.agent)}</b>`);
+    st("st-replay", h.replay.live > 0, h.replay.count ? `<b>${h.replay.count}</b> saved game${h.replay.count > 1 ? "s" : ""}${h.replay.live ? " · one being played" : ""}` : "No games saved yet");
+    const t = h.train, run = t.out ? esc(t.out.split("/").pop()) : null, it = t.last && t.last.iteration;
+    st("st-train", t.running, t.running ? `Running <b>${run}</b>${it ? ` · iteration <b>${it}</b>` : " · starting"}`
+      : run ? `Idle · last run <b>${run}</b>${t.iterations_done ? `, ${t.iterations_done} iterations` : ""}` : "Idle");
+    $("agent").innerHTML = `Agent <code>${esc(h.play.agent)}</code>`;
+    $("lan").innerHTML = h.lan.length ? `From another device: <code>${esc(h.lan[0])}</code>` : "";
+  } catch (e) {}
+}
+refresh(); setInterval(refresh, 3000);
+document.onkeydown = e => { const k = { "1": "/play", "2": "/replay", "3": "/live" }[e.key]; if (k && !e.ctrlKey && !e.metaKey) location.href = k; };
+</script>
+</body>
+</html>
