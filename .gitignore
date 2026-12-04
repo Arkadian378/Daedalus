@@ -7,3 +7,11 @@ games/
 checkpoints/
 scripts/
 .venv/
+*.pt/
+*.pth/
+*.ckpt
+dist/
+build/
+.pytest_cache/
+hub_train.log
+.DS_Store

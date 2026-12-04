@@ -1,20 +1,38 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "labyrinth-rl"
+name = "Raven"
 version = "0.1.0"
-description = "Multi-agent POMDP environment for Ravensburger's Labyrinth, with self-play training and a live viewer"
+description = "Multi-agent POMDP environment inspired by the board game Labyrinth, with self-play training (AlphaZero / IS-MCTS) and a web app to play, replay and watch training"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Gabriele Ottiglio" }]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "pillow>=9"]
+keywords = ["reinforcement-learning", "multi-agent", "pomdp", "self-play", "alphazero", "mcts", "board-game"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 
 [project.optional-dependencies]
 rl = ["torch>=2.1", "gymnasium>=0.29", "pettingzoo>=1.24"]
 dev = ["pytest"]
+
+# [project.urls]
+# Homepage = "https://github.com/Arkadian378/Raven"
+# Paper = "https://arxiv.org/abs/..."
 
 [tool.setuptools.packages.find]
 include = ["labyrinth*", "train*"]
 
 [tool.setuptools.package-data]
 "labyrinth.viewer" = ["index.html"]
+"labyrinth.play" = ["play.html"]
+"labyrinth.replay" = ["replay.html"]
+"labyrinth.hub" = ["home.html", "logo.svg"]

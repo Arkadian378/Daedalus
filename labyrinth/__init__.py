@@ -1,4 +1,4 @@
-"""LabyrinthRL: a multi-agent POMDP environment for Ravensburger's Labyrinth."""
+"""LabyrinthRL: a multi-agent POMDP environment inspired by Ravensburger's Labyrinth."""
 from .core import NUM_ACTIONS, GameState
 from .env import LabyrinthEnv, RewardConfig
 from .observation import ObservationConfig

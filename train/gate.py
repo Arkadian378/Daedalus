@@ -58,12 +58,12 @@ def main(argv=None):
 
     h2h, ng, og = (res[k]["win_rate"] for k in ("new_vs_old", "new_vs_greedy", "old_vs_greedy"))
     if h2h >= 0.30 and ng >= og - 0.03:
-        verdict = "USA IL NUOVO: vince più della sua quota contro il vecchio e non peggiora contro greedy."
+        verdict = "USE THE NEW ONE: it wins more than its share against the old one and is no worse against greedy."
     elif h2h < 0.25 or ng < og - 0.05:
-        verdict = "TIENI IL VECCHIO: il nuovo non è migliore."
+        verdict = "KEEP THE OLD ONE: the new one is not better."
     else:
-        verdict = ("PAREGGIO: la differenza sta dentro la fortuna del gioco. Tieni il vecchio, "
-                   "a meno che il nuovo non chiuda le partite in meno turni.")
+        verdict = ("TIE: the difference is within the luck of the game. Keep the old one, "
+                   "unless the new one finishes games in fewer turns.")
     res["verdict"] = verdict
     res["note"] = f"head to head parity = 25%; ±{_ci(0.25, a.games):.0%} is the 95% noise band at {a.games} games"
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
