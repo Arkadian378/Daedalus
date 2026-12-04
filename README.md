@@ -76,7 +76,7 @@ python examples/watch_live.py                                         # live vie
 
 ### Rules engine: `labyrinth/core.py`
 
-`GameState` implements the boxed game exactly. It has the fixed and movable tiles, the 24 treasures, insertion with pawns wrapping around the edge, the ban on undoing the previous push, collection on stopping (not on passing), and the return home. Where the code differs from the box, [`REGOLE.md`](REGOLE.md) says so.
+`GameState` implements the boxed game exactly. It has the fixed and movable tiles, the 24 treasures, insertion with pawns wrapping around the edge, the ban on undoing the previous push, collection on stopping (not on passing), and the return home. Where the code differs from the box, [`RULES.md`](RULES.md) says so.
 
 It does not depend on any RL library and supports `clone()` for search. `determinize(player, rng)` samples a full state consistent with what `player` knows: their own current card and the cards already collected. Opponents' targets can be drawn from an opponent model instead of uniformly.
 
