@@ -10,6 +10,17 @@
 </p>
 
 ---
+[![Hugging Face model](https://img.shields.io/badge/%F0%9F%A4%97%20Model-Gab378%2Fraven-yellow)](https://huggingface.co/Gab378/raven)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+## Pretrained model
+
+The trained RAVEN weights are on Hugging Face: [Gab378/raven](https://huggingface.co/Gab378/raven).
+
+```bash
+hf download Gab378/raven raven.pt --local-dir .
+python -m labyrinth.hub --agent mcts:raven.pt:128
+```
 
 ## What this is
 
