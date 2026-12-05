@@ -20,6 +20,15 @@ def _g(r):
     return "--" if not r or not r.get("games") else str(r["games"])
 
 
+def _spec(h):
+    sims = sorted({x.split(":")[2] for x in h.get("agent_specs", []) if x.startswith("mcts:") and len(x.split(":")) > 2})
+    nets = sorted({x.split(":")[1].replace("\\", "/").split("/")[-2] for x in h.get("agent_specs", [])
+                   if x.startswith("mcts:") and "/" in x.replace("\\", "/")})
+    if not sims:
+        return ""
+    return f" (\\RAVEN{{}}: {', '.join(nets)} network, {'/'.join(sims)} simulations per decision)"
+
+
 def _t(r):
     return "--" if not r or not r.get("games") else f"{r['turns']:.1f}"
 
@@ -73,8 +82,10 @@ def write_all(R: dict, cfg: dict, out: Path):
                     f"\\newcommand{{\\resBelief{nm}UniformNLL}}{{{o['uniform_nll']:.2f}}}"]
     h = R.get("humans") or {}
     if h.get("games"):
-        mac += [f"\\newcommand{{\\resHumanGames}}{{{h['games']}}}", f"\\newcommand{{\\resHumanWins}}{{{h['agent_wins']}}}",
-                f"\\newcommand{{\\resHumanWin}}{{{_p(h['win_rate'])}}}", f"\\newcommand{{\\resHumanCI}}{{{_ci(h)}}}",
+        mac += [f"\\newcommand{{\\resHumanGames}}{{{h['games']}}}",
+                f"\\newcommand{{\\resHumanRavenWins}}{{{h['raven_wins']}}}",
+                f"\\newcommand{{\\resHumanRavenExpected}}{{{h['raven_expected']:.1f}}}",
+                f"\\newcommand{{\\resHumanRatio}}{{{h['raven_ratio']:.2f}}}",
                 f"\\newcommand{{\\resHumanPlayers}}{{{h['humans']}}}"]
     (out / "results.tex").write_text("\n".join(mac) + "\n", encoding="utf-8")
     files.append("results.tex")
@@ -230,20 +241,34 @@ Opponents & Queries & top-1 & top-3 & top-1 & top-3 & top-1 & head / uniform \\\
 
     # ------------------------------------------------------------ humans
     if h.get("games"):
-        body = [f"{p['player']} & {p['games']} & {p['agent_wins']} & {p['turns']:.1f} \\\\" for p in h["per_player"]]
+        body = []
+        for c in h["configs"]:
+            body.append(f"{c['label']} & {c['games']} & {c['raven_wins']} ({_p(c['raven_rate'], 0)}) & "
+                        f"{_p(c['raven_parity'], 0)} & {c['human_wins']} ({_p(c['human_rate'], 0)}) & "
+                        f"{_p(c['human_parity'], 0)} & {c['turns']:.1f} \\\\")
+        pv = h["p_value"]
+        pv_s = "--" if pv != pv else (f"{pv:.3f}" if pv >= 0.001 else "$<$0.001")
+        players = " ".join(f"{q['player']}: {q['wins']}/{q['games']} (expected {q['expected']:.1f})."
+                           for q in h["per_player"])
         (out / "tab_human.tex").write_text(hdr + f"""\\begin{{table}}[t]
 \\centering\\small
-\\begin{{tabular}}{{lrrr}}
+\\resizebox{{\\linewidth}}{{!}}{{%
+\\begin{{tabular}}{{lrrrrrr}}
 \\toprule
-Human player (anonymised) & Games & \\RAVEN{{}} wins & Mean turns \\\\
+ & & \\multicolumn{{2}}{{c}}{{\\RAVEN{{}} side}} & \\multicolumn{{2}}{{c}}{{Human side}} & \\\\
+\\cmidrule(lr){{3-4}}\\cmidrule(lr){{5-6}}
+Table & Games & Wins & Parity & Wins & Parity & Turns \\\\
 \\midrule
 {chr(10).join(body)}
 \\midrule
-\\textbf{{Total}} & \\textbf{{{h['games']}}} & \\textbf{{{h['agent_wins']}}} ({_p(h['win_rate'])}, CI {_ci(h)}) & {h['turns']:.1f} \\\\
+\\textbf{{All games}} & \\textbf{{{h['games']}}} & \\multicolumn{{5}}{{l}}{{\\RAVEN{{}} won {h['raven_wins']}, expected {h['raven_expected']:.1f} at parity (ratio {h['raven_ratio']:.2f}, $p={pv_s}$)}} \\\\
 \\bottomrule
-\\end{{tabular}}
-\\caption{{Games against humans on a physical board. Parity for \\RAVEN{{}} is {_p(h['parity'], 0)}.
-\\RAVEN{{}} collected {_p(h['agent_cards'], 0)} of its cards on average, the humans {_p(h['human_cards'], 0)}.
+\\end{{tabular}}}}
+\\caption{{Games against humans on a physical board{_spec(h)}, grouped by who sat at the table.
+\\emph{{Parity}} is the share of games a side would win if every player were equally strong
+(its seats divided by the players). The last row pools every configuration by comparing
+\\RAVEN{{}}'s wins with the sum of its parities (two-sided normal approximation).
+{"" if h.get("generic_names") else f"{h['humans']} human players, anonymised: {players}"}
 All participants consented to the recording of their games.}}
 \\label{{tab:human}}
 \\end{{table}}

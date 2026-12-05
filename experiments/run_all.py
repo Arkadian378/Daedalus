@@ -111,7 +111,7 @@ def calibrate(a, M):
     return per_sim, max(10, r["decisions"])
 
 
-def estimate(a, plan, out):
+def estimate(a, plan, out, with_probe=True):
     """Seconds for each match not yet played (parallel efficiency ~0.85)."""
     from experiments.agents import parse
     from experiments.common import read_jsonl
@@ -133,8 +133,9 @@ def estimate(a, plan, out):
             cost *= 4  # every seat searches
         sec = (games - done) * dec * (cost + 0.01) / (a.workers * 0.85)
         est[name] = (stage, sec)
-    probe = a.probe_games * 2 * dec * (4 * a.probe_sims * per_sim + 0.05) / (a.workers * 0.85)
-    est["belief_probe"] = ("belief", probe)
+    if with_probe:
+        est["belief_probe"] = ("belief", a.probe_games * 2 * dec * (4 * a.probe_sims * per_sim + 0.05)
+                               / (a.workers * 0.85))
     return est, sum(v for _, v in est.values())
 
 
@@ -171,7 +172,7 @@ def main(argv=None):
         print(f"[paper] {k:4s} {v}  {'OK' if have[k] else 'MISSING (its rows are skipped)'}")
 
     if not a.figures_only:
-        est, total = estimate(a, [p for p in plan if p[0] in stages], out)
+        est, total = estimate(a, [p for p in plan if p[0] in stages], out, "belief" in stages)
         if est:
             print_plan(est, total)
         if a.plan:
@@ -332,7 +333,11 @@ def main(argv=None):
                 R["humans"] = humans.summarize(Path(a.games_dir))
                 h = R["humans"]
                 print(f"  {h['games']} games with humans found in {a.games_dir}/" +
-                      (f": Raven won {h['agent_wins']} ({h['win_rate']:.0%})" if h["games"] else ""))
+                      (f": Raven won {h['raven_wins']}, expected {h['raven_expected']:.1f} at parity" if h["games"] else ""))
+                for c in h.get("configs", []):
+                    print(f"     {c['label'].replace(chr(92) + 'RAVEN{}', 'Raven'):34s} {c['games']:3d} games  "
+                          f"Raven {c['raven_rate']:.0%} (parity {c['raven_parity']:.0%})  "
+                          f"humans {c['human_rate']:.0%} (parity {c['human_parity']:.0%})")
                 redraw()
             print(f"  [{st}] done in {fmt_time(time.time() - t)}", flush=True)
     except KeyboardInterrupt:
