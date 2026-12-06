@@ -6,13 +6,13 @@
 </p>
 
 <p align="center">
-  <img src="docs/menu.jpg" width="820" alt="The RAVEN menu">
+  <img src="docs/menu.jpg" width="45%" alt="The RAVEN menu">
+  <img src="docs/raven.gif" width="54%" alt="RAVEN playing">
 </p>
 
 ---
-![Hugging Face model (→ img.shields.io)](https://huggingface.co/Gab378/raven)
-![License: MIT (→ img.shields.io)](LICENSE)
-![RAVEN](docs/media/raven_readme_loop.gif)
+[![Hugging Face model](https://img.shields.io/badge/%F0%9F%A4%97%20Model-Gab378%2Fraven-yellow)](https://huggingface.co/Gab378/raven)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ## Pretrained model
 
