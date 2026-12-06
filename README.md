@@ -1,3 +1,5 @@
+<h1 align="center">RAVEN</h1>
+
 <p align="center">
   <b>A self-play agent for Ravensburger's <i>Labyrinth</i>, built in the spirit of AlphaGo, AlphaZero and AlphaStar.</b><br>
   A multi-agent POMDP environment, a search-based agent, and a web app to play it, watch it and train it.
