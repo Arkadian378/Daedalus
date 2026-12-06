@@ -1,22 +1,16 @@
-<h1 align="center">RAVEN</h1>
-
 <p align="center">
   <b>A self-play agent for Ravensburger's <i>Labyrinth</i>, built in the spirit of AlphaGo, AlphaZero and AlphaStar.</b><br>
   A multi-agent POMDP environment, a search-based agent, and a web app to play it, watch it and train it.
 </p>
 
 <p align="center">
-  <a href="https://huggingface.co/Gab378/raven"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Model-Gab378%2Fraven-yellow" alt="Hugging Face model"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+  <img src="docs/menu.jpg" width="820" alt="The RAVEN menu">
 </p>
-
-<p align="center">
-  <img src="docs/media/raven_readme_loop.gif" width="820" alt="RAVEN playing: engine highlights from a game against three humans">
-</p>
-
-<p align="center"><i>Highlights from a showcase game against three human players on a real board. <a href="LINK_AL_VIDEO">Full demo (83 s)</a></i></p>
 
 ---
+![Hugging Face model (→ img.shields.io)](https://huggingface.co/Gab378/raven)
+![License: MIT (→ img.shields.io)](LICENSE)
+![RAVEN](docs/media/raven_readme_loop.gif)
 
 ## Pretrained model
 
