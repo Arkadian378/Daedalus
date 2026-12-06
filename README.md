@@ -6,13 +6,17 @@
 </p>
 
 <p align="center">
-  <img src="docs/menu.jpg" width="820" alt="The RAVEN menu">
+  <a href="https://huggingface.co/Gab378/raven"><img src="https://img.shields.io/badge/%F0%9F%A4%97%20Model-Gab378%2Fraven-yellow" alt="Hugging Face model"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
+<p align="center">
+  <img src="docs/media/raven_readme_loop.gif" width="820" alt="RAVEN playing: engine highlights from a game against three humans">
+</p>
+
+<p align="center"><i>Highlights from a showcase game against three human players on a real board. <a href="LINK_AL_VIDEO">Full demo (83 s)</a></i></p>
+
 ---
-[![Hugging Face model](https://img.shields.io/badge/%F0%9F%A4%97%20Model-Gab378%2Fraven-yellow)](https://huggingface.co/Gab378/raven)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![RAVEN](docs/raven.gif)
 
 ## Pretrained model
 
