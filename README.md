@@ -12,6 +12,7 @@
 ---
 [![Hugging Face model](https://img.shields.io/badge/%F0%9F%A4%97%20Model-Gab378%2Fraven-yellow)](https://huggingface.co/Gab378/raven)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![RAVEN](docs/media/raven_readme_loop.gif)
 
 ## Pretrained model
 
