@@ -102,7 +102,7 @@ def write_all(R: dict, cfg: dict, out: Path):
 
     # ------------------------------------------------------------ macros
     mac = [hdr, f"\\newcommand{{\\resSeed}}{{{seed}}}", f"\\newcommand{{\\resGames}}{{{cfg['games']}}}"]
-    tagname = {"bc": "Bc", "az2": "AzTwo", "az3": "AzThree"}
+    tagname = {"bc": "Bc", "ppo": "Ppo", "az2": "AzTwo", "az3": "AzThree"}
 
     def macro(name, r):
         if r and r.get("games"):
@@ -183,9 +183,12 @@ def write_all(R: dict, cfg: dict, out: Path):
     # ------------------------------------------------------------ main table
     mn = R.get("main", {})
     S, bcs = cfg["sims"], cfg["bc_sims"]
-    rows = [("Greedy (reference)", mn.get("greedy")),
+    rows = [("Random", mn.get("random")),
+            ("Greedy (reference)", mn.get("greedy")),
             ("Imitation network, no search", mn.get("bc_net")),
             (f"Imitation network + IS-MCTS ({bcs} sims)", mn.get("bc_mcts")),
+            ("PPO self-play network, no search", mn.get("ppo_net")),
+            (f"PPO network + IS-MCTS ({bcs} sims)", mn.get("ppo_mcts")),
             ("az2 network, no search", mn.get("az2_net")),
             (f"\\RAVEN{{}} (az2 + IS-MCTS, {S} sims)", mn.get("az2_mcts")),
             ("az3 network, no search", mn.get("az3_net")),
@@ -194,7 +197,7 @@ def write_all(R: dict, cfg: dict, out: Path):
     for i, (lab, r) in enumerate(rows):
         if r is None:
             continue
-        if i in (3, 5) and body and body[-1] != "\\midrule":
+        if i in (2, 4, 6, 8) and body and body[-1] != "\\midrule":
             body.append("\\midrule")
         bold = cfg["main_tag"] in lab and "IS-MCTS" in lab
         cells = [lab, _g(r), _w(r), _ci(r), _cards(r), "--" if not r.get("games") else f"{r['turns']:.1f}"]
@@ -328,6 +331,38 @@ Opponents & Queries & top-1 & top-3 & top-1 & top-3 & top-1 & head / uniform \\\
 \\end{{table}}
 """, encoding="utf-8")
         files.append("tab_belief.tex")
+
+    # ------------------------------------------------------------ rule variants
+    va = R.get("variants") or []
+    if va:
+        body = []
+        for v in va:
+            off = v["players"] == 4 and v["cards"] == 6
+            lab = f"{v['players']} players $\\times$ {v['cards']} cards" + (" (official)" if off else "")
+            seats = ", ".join(f"{100 * x:.0f}" for x in v["seat_win_rate"])
+            tb = "--" if v.get("turn_branching_mean") is None else f"{v['turn_branching_mean']:.0f}"
+            body.append(f"{lab} & {v['length_mean']:.1f} $\\pm$ {v['length_std']:.1f} & {seats} & "
+                        f"{v['first_seat_ratio']:.2f} & {tb} & {_p(v['greedy_vs_random'], 0)} \\\\")
+        G = va[0]["games"]
+        mac.append(f"\\newcommand{{\\resVariantsGames}}{{{G}}}")
+        (out / "results.tex").write_text("\n".join(mac) + "\n", encoding="utf-8")
+        (out / "tab_variants.tex").write_text(hdr + f"""\\begin{{table}}[t]
+\\centering\\small
+\\resizebox{{\\linewidth}}{{!}}{{%
+\\begin{{tabular}}{{lrlrrr}}
+\\toprule
+Variant & Length (turns) & Wins by seat (\\%) & First seat / parity & Distinct turns & Greedy vs.\\ random \\\\
+\\midrule
+{chr(10).join(body)}
+\\bottomrule
+\\end{{tabular}}}}
+\\caption{{Rule variants of \\env{{}}, all with the same engine and interfaces: greedy self-play, {G} games per
+row on fresh boards (seed {seed}). \\emph{{Distinct turns}}: mean number of distinct outcomes of a full turn (insertion and
+move), measured on the first games. \\emph{{Greedy vs.\\ random}}: one greedy player against random ones, rotating seat.}}
+\\label{{tab:variants}}
+\\end{{table}}
+""", encoding="utf-8")
+        files.append("tab_variants.tex")
 
     # ------------------------------------------------------------ belief vs Raven
     if bv and any((bv.get(k) or {}).get("games") for k in ("belief_vs_uniform", "uniform_vs_belief")):

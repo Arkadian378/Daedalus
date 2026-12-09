@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
-STAGES = ["board", "training", "main", "ablation", "scaling", "gate", "belief", "belief_vs_raven", "az2_vs_bc",
+STAGES = ["board", "training", "variants", "main", "ablation", "scaling", "gate", "belief", "belief_vs_raven", "az2_vs_bc",
           "humans"]
 DEFAULT_SKIP = ["gate", "humans"]  # run with --only gate / --only humans when needed
 
@@ -34,6 +34,11 @@ def parse_args(argv=None):
     ap.add_argument("--device", default=None, help="cuda | cpu (default: cuda if available). "
                     "If the GPU gives errors with many workers, use --device cpu")
     ap.add_argument("--bc", default="runs/bc2/final.pt", help="imitation network")
+    ap.add_argument("--ppo", default="runs/selfplay/final.pt",
+                    help="PPO self-play network (rows of the main table; skipped if missing; "
+                         "falls back to latest.pt in the same folder)")
+    ap.add_argument("--no-ppo-mcts", action="store_true", help="only the raw PPO network (skips its ~1h search row)")
+    ap.add_argument("--variants-games", type=int, default=300, help="greedy games per rule variant")
     ap.add_argument("--az2", default="runs/az2/latest.pt")
     ap.add_argument("--az3", default="runs/az3/latest.pt")
     ap.add_argument("--main", default="az2", choices=["az2", "az3"], help="network used for ablation, scaling, belief")
@@ -69,9 +74,12 @@ def parse_args(argv=None):
     if a.quick:
         a.games, a.h2h_games, a.probe_games = 8, 8, 4
         a.bvr_games, a.azbc_games, a.azbc_1v3_games = 4, 4, 4
+        a.variants_games = 6
         a.sims, a.bc_sims, a.h2h_sims, a.probe_sims = 8, 8, 4, 4
         a.sims_list, a.scaling_uniform = "4,8,16", "4,16"
         a.out, a.paper_dir = a.out + "_quick", a.paper_dir + "_quick"
+    if not Path(a.ppo).exists() and (Path(a.ppo).parent / "latest.pt").exists():
+        a.ppo = str(Path(a.ppo).parent / "latest.pt")
     if a.device is None:
         import torch
         a.device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -81,14 +89,17 @@ def parse_args(argv=None):
 # ----------------------------------------------------------------- the plan
 def build_plan(a):
     """Every match of the pipeline: (stage, result key, name, agent, opponent, games[, layout])."""
-    nets = {"bc": a.bc, "az2": a.az2, "az3": a.az3}
+    nets = {"bc": a.bc, "ppo": a.ppo, "az2": a.az2, "az3": a.az3}
     have = {k: Path(v).exists() for k, v in nets.items()}
     M = nets[a.main]
-    plan = [("main", "greedy", "greedy", "greedy", "greedy", a.games)]
-    for tag, sims in (("bc", a.bc_sims), ("az2", a.sims), ("az3", a.sims)):
+    plan = [("main", "greedy", "greedy", "greedy", "greedy", a.games),
+            ("main", "random", "random", "random", "greedy", a.games)]
+    for tag, sims in (("bc", a.bc_sims), ("ppo", a.bc_sims), ("az2", a.sims), ("az3", a.sims)):
         if have[tag]:
             plan.append(("main", f"{tag}_net", f"{tag}_net", f"net:{nets[tag]}", "greedy", a.games))
-            plan.append(("main", f"{tag}_mcts", f"{tag}_mcts{sims}", f"mcts:{nets[tag]}:{sims}", "greedy", a.games))
+            if not (tag == "ppo" and a.no_ppo_mcts):
+                plan.append(("main", f"{tag}_mcts", f"{tag}_mcts{sims}", f"mcts:{nets[tag]}:{sims}", "greedy",
+                             a.games))
     if have[a.main]:
         S = a.sims
         for key, flag in (("belief", ""), ("nobelief", ":nobelief"), ("eps0", ":eps=0"), ("eps0.5", ":eps=0.5"),
@@ -194,11 +205,14 @@ def main(argv=None):
     skip = DEFAULT_SKIP if a.skip is None and not a.only else (a.skip or "").split(",")
     stages = [s for s in (a.only.split(",") if a.only else STAGES) if s not in skip]
     print(f"[paper] seed {a.seed} | {a.games} games per match | workers {a.workers} | device {a.device}")
-    for k, v in (("bc", a.bc), ("az2", a.az2), ("az3", a.az3)):
+    for k, v in (("bc", a.bc), ("ppo", a.ppo), ("az2", a.az2), ("az3", a.az3)):
         print(f"[paper] {k:4s} {v}  {'OK' if have[k] else 'MISSING (its rows are skipped)'}")
 
     if not a.figures_only:
         est, total = estimate(a, [p for p in plan if p[0] in stages], out, "belief" in stages)
+        if "variants" in stages and not (out / "variants.json").exists():
+            est["variants"] = ("variants", a.variants_games * 4 * 0.15)
+            total += est["variants"][1]
         if est:
             print_plan(est, total)
         if a.plan:
@@ -267,12 +281,26 @@ def main(argv=None):
                             print(f"  {path} not found: {lab} left out of the training figure")
                 f = figures.fig_training(runs, fig_dir, eval_games=a.train_eval_games)
                 print(f"  figure: {f}")
+            elif st == "variants":
+                from experiments import variants
+                vf = out / "variants.json"
+                cached = read_json(vf)
+                if cached and cached.get("games") == a.variants_games and cached.get("seed") == a.seed:
+                    R["variants"] = cached["results"]
+                elif a.figures_only:
+                    print("  not played yet: skipped")
+                    continue
+                else:
+                    R["variants"] = variants.run(a.variants_games, a.seed)
+                    write_json(vf, {"games": a.variants_games, "seed": a.seed, "results": R["variants"]})
+                redraw()
             elif st == "main":
                 R["main"] = {}
                 for p in [p for p in plan if p[0] == "main"]:
                     R["main"][p[1]] = match(p)
                     redraw()
-                labels = {"greedy": "Greedy (reference)", "bc_net": "Imitation net", "bc_mcts": f"Imitation + MCTS {a.bc_sims}",
+                labels = {"greedy": "Greedy (reference)", "random": "Random", "ppo_net": "PPO net",
+                          "ppo_mcts": f"PPO + MCTS {a.bc_sims}", "bc_net": "Imitation net", "bc_mcts": f"Imitation + MCTS {a.bc_sims}",
                           "az2_net": "az2 net", "az2_mcts": f"Raven az2 ({a.sims} sims)", "az3_net": "az3 net",
                           "az3_mcts": f"Raven az3 ({a.sims} sims)"}
                 f = figures.fig_main([(labels[k], v) for k, v in R["main"].items() if v], fig_dir)
