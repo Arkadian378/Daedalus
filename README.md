@@ -41,8 +41,6 @@ This repository contains:
 2. **`train/`**: an AlphaGo-style pipeline. Behaviour cloning comes first, then PPO self-play with a league, then AlphaZero with information-set MCTS and an opponent model.
 3. **A web app**: play against RAVEN at the table, replay any recorded game, and start, stop and watch training runs, all from one menu.
 
-Results and experiments are described in the paper (`paper/`).
-
 ---
 
 ## Quick start
