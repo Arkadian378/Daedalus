@@ -204,18 +204,12 @@ examples/               watch_live.py, replay_game.py, record_gif.py
 tests/                  rules, observations, search, replays
 ```
 
----
-
-## Paper
-
-The environment, the agent and the experiments are described in `paper/main.tex`. Build it with `latexmk -pdf main.tex`. The tables come from `scripts/env_stats.py` and `scripts/training_to_tex.py`.
-
 ## Citation
 
 ```bibtex
 @misc{daedalus2026,
   title  = {Daedalus: A Shifting-Maze Benchmark for Multi-Player Search and Opponent Modelling},
-  author = {Gabriele TODO},
+  author = {Gabriele Ottiglio},
   year   = {2026},
   note   = {arXiv:TODO}
 }
