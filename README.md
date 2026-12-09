@@ -200,10 +200,8 @@ train/
   selfplay_ppo.py       PPO self-play with a PFSP league
   alphazero.py          AlphaZero self-play training
   evaluate.py, gate.py  evaluation and new-vs-old gating
-scripts/                environment statistics and LaTeX tables for the paper
 examples/               watch_live.py, replay_game.py, record_gif.py
 tests/                  rules, observations, search, replays
-paper/                  the paper (LaTeX)
 ```
 
 ---
