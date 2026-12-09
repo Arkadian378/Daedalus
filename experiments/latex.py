@@ -37,6 +37,61 @@ def _cards(r):
     return "--" if not r or not r.get("games") else _p(r["cards_frac"])
 
 
+def _pv(p):
+    return "--" if p is None or p != p else (f"{p:.3f}" if p >= 0.001 else "<0.001")
+
+
+def _pm(p):
+    """p-value for math mode: $p=\\resX$."""
+    v = _pv(p)
+    return "{<}0.001" if v == "<0.001" else v
+
+
+def _d(d):
+    return "--" if not d else f"{100 * d[0]:+.1f} [{100 * d[1]:+.1f}, {100 * d[2]:+.1f}]"
+
+
+def _raw2v2(t, tag):
+    if not t or not t.get("games"):
+        return ""
+    return (f": {tag} won {t['wins']} games, the imitation side {t['opp_wins']}"
+            + (f", {t['games'] - t['decided']} ended without a winner" if t["games"] > t["decided"] else ""))
+
+
+def bvr_verdict(bv: dict) -> str:
+    """One neutral sentence on the belief-vs-uniform match between copies of Raven, decided by the data."""
+    d = bv.get("delta")
+    bu, ub = bv.get("belief_vs_uniform") or {}, bv.get("uniform_vs_belief") or {}
+    if not d or not bu.get("games") or not ub.get("games"):
+        return "(not measured yet)"
+    if d[1] > 0:
+        return ("Against copies of \\RAVEN{} the learned belief gives a measurable advantage: the belief-guided seat "
+                "wins more than the uniform one, and the 95\\% interval of the difference excludes zero.")
+    if d[2] < 0:
+        return ("Against copies of \\RAVEN{} the learned belief is measurably \\emph{harmful}: the uniform seat wins "
+                "more than the belief-guided one, and the 95\\% interval of the difference excludes zero.")
+    return ("Against copies of \\RAVEN{} too, the difference between belief-guided and uniform determinisations is "
+            "within the noise of these games: the 95\\% interval of the difference contains zero.")
+
+
+def azbc_verdict(z: dict, tag: str) -> str:
+    """One neutral sentence on the expert-iteration network against the imitation network at equal budget."""
+    t = z.get("2v2") or {}
+    if not t.get("games") or not t.get("decided"):
+        return "(not measured yet)"
+    lo, hi = t["share_ci_low"], t["share_ci_high"]
+    if lo > 0.5:
+        return (f"At an equal search budget the {tag} network beats the imitation network head to head: its share of "
+                "the decided games is above 50\\% and the 95\\% interval excludes parity, so expert iteration has "
+                "improved the search agent beyond imitation.")
+    if hi < 0.5:
+        return (f"At an equal search budget the imitation network beats the {tag} network head to head: the 95\\% "
+                f"interval of {tag}'s share of the decided games lies below 50\\%.")
+    return (f"At an equal search budget the head-to-head match between the {tag} and the imitation networks is within "
+            "the noise of these games: the 95\\% interval of the share of decided games contains 50\\%, so we cannot "
+            "claim that expert iteration has improved the search agent beyond imitation.")
+
+
 def write_all(R: dict, cfg: dict, out: Path):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -87,6 +142,41 @@ def write_all(R: dict, cfg: dict, out: Path):
                 f"\\newcommand{{\\resHumanRavenExpected}}{{{h['raven_expected']:.1f}}}",
                 f"\\newcommand{{\\resHumanRatio}}{{{h['raven_ratio']:.2f}}}",
                 f"\\newcommand{{\\resHumanPlayers}}{{{h['humans']}}}"]
+    bv = R.get("belief_vs_raven") or {}
+    for nm, k in (("Belief", "belief_vs_uniform"), ("Uniform", "uniform_vs_belief")):
+        r = bv.get(k)
+        macro("Bvr" + nm, r)
+        if r and r.get("games"):
+            mac.append(f"\\newcommand{{\\resBvr{nm}P}}{{{_pm(bv.get('p_' + k))}}}")
+    if bv.get("delta"):
+        d = bv["delta"]
+        mac += [f"\\newcommand{{\\resBvrDelta}}{{{100 * d[0]:+.1f}}}",
+                f"\\newcommand{{\\resBvrDeltaCI}}{{[{100 * d[1]:+.1f}, {100 * d[2]:+.1f}]}}"]
+    if bv:
+        mac += [f"\\newcommand{{\\resBvrSims}}{{{bv.get('sims', cfg['h2h_sims'])}}}",
+                f"\\newcommand{{\\resBvrVerdict}}{{{bvr_verdict(bv)}}}"]
+    z = R.get("az2_vs_bc") or {}
+    t = z.get("2v2")
+    if t and t.get("games"):
+        macro("AzBcTwo", t)
+        mac += [f"\\newcommand{{\\resAzBcTwoOppWin}}{{{_p(t['opp_win_rate'])}}}",
+                f"\\newcommand{{\\resAzBcTwoOppCI}}{{[{100 * t['opp_ci_low']:.1f}, {100 * t['opp_ci_high']:.1f}]}}",
+                f"\\newcommand{{\\resAzBcTwoDecided}}{{{t['decided']}}}",
+                f"\\newcommand{{\\resAzBcTwoShare}}{{{_p(t['share'])}}}",
+                f"\\newcommand{{\\resAzBcTwoShareCI}}{{[{100 * t['share_ci_low']:.1f}, {100 * t['share_ci_high']:.1f}]}}",
+                f"\\newcommand{{\\resAzBcTwoP}}{{{_pm(z.get('p_2v2'))}}}"]
+    for nm, k in (("AzOne", "az_vs_3bc"), ("BcOne", "bc_vs_3az")):
+        r = z.get(k)
+        macro("AzBc" + nm, r)
+        if r and r.get("games"):
+            mac.append(f"\\newcommand{{\\resAzBc{nm}P}}{{{_pm(z.get('p_' + k))}}}")
+    if z.get("delta_1v3"):
+        d = z["delta_1v3"]
+        mac += [f"\\newcommand{{\\resAzBcOneDelta}}{{{100 * d[0]:+.1f}}}",
+                f"\\newcommand{{\\resAzBcOneDeltaCI}}{{[{100 * d[1]:+.1f}, {100 * d[2]:+.1f}]}}"]
+    if z:
+        mac += [f"\\newcommand{{\\resAzBcSims}}{{{z.get('sims', cfg['h2h_sims'])}}}",
+                f"\\newcommand{{\\resAzBcVerdict}}{{{azbc_verdict(z, z.get('net', 'az2'))}}}"]
     (out / "results.tex").write_text("\n".join(mac) + "\n", encoding="utf-8")
     files.append("results.tex")
 
@@ -238,6 +328,73 @@ Opponents & Queries & top-1 & top-3 & top-1 & top-3 & top-1 & head / uniform \\\
 \\end{{table}}
 """, encoding="utf-8")
         files.append("tab_belief.tex")
+
+    # ------------------------------------------------------------ belief vs Raven
+    if bv and any((bv.get(k) or {}).get("games") for k in ("belief_vs_uniform", "uniform_vs_belief")):
+        H, nt = bv.get("sims", cfg["h2h_sims"]), bv.get("net", M)
+        rows = [("1 belief-guided vs.\\ 3 uniform", bv.get("belief_vs_uniform"), bv.get("p_belief_vs_uniform")),
+                ("1 uniform vs.\\ 3 belief-guided", bv.get("uniform_vs_belief"), bv.get("p_uniform_vs_belief"))]
+        body = [f"{lab} & {_g(r)} & {_w(r)} & {_ci(r)} & {_pv(pv).replace('<', '$<$')} & {_cards(r)} & {_t(r)} \\\\"
+                for lab, r, pv in rows if r]
+        (out / "tab_belief_raven.tex").write_text(hdr + f"""\\begin{{table}}[t]
+\\centering\\small
+\\resizebox{{\\linewidth}}{{!}}{{%
+\\begin{{tabular}}{{lrrcrrr}}
+\\toprule
+Seat under test (all \\RAVEN{{}}, {nt} net, {H} sims) & Games & Win rate & 95\\% CI & $p$ vs.\\ 25\\% & Cards & Turns \\\\
+\\midrule
+{chr(10).join(body)}
+\\midrule
+\\multicolumn{{7}}{{l}}{{Difference, belief-guided seat minus uniform seat (pts, paired): {_d(bv.get('delta'))}}} \\\\
+\\bottomrule
+\\end{{tabular}}}}
+\\caption{{The opponent model against interacting opponents. Four copies of \\RAVEN{{}} with the same network and
+the same budget; they differ only in how hidden states are sampled (learned belief or uniform). The seat under test
+rotates (game $g$: board {seed}${{}}+g$, seat $g \\bmod 4$), so parity is 25\\%. The two rows use the same boards and
+seats, and the difference is paired with a 95\\% bootstrap interval; $p$: exact two-sided binomial test against 25\\%.
+{bvr_verdict(bv)}}}
+\\label{{tab:belief-raven}}
+\\end{{table}}
+""", encoding="utf-8")
+        files.append("tab_belief_raven.tex")
+
+    # ------------------------------------------------------------ az vs imitation
+    if z and any((z.get(k) or {}).get("games") for k in ("2v2", "az_vs_3bc", "bc_vs_3az")):
+        H, nt = z.get("sims", cfg["h2h_sims"]), z.get("net", M)
+        body = []
+        if t and t.get("games"):
+            tci = {**t, "ci_low": t["share_ci_low"], "ci_high": t["share_ci_high"]}
+            body.append(f"2 {nt} + 2 imitation, alternating seats & {t['games']} & {_p(t['share'])} & {_ci(tci)} & "
+                        f"50\\% & {_pv(z.get('p_2v2')).replace('<', '$<$')} \\\\")
+        for lab, k in ((f"1 {nt} vs.\\ 3 imitation", "az_vs_3bc"), (f"1 imitation vs.\\ 3 {nt}", "bc_vs_3az")):
+            r = z.get(k)
+            if r and r.get("games"):
+                body.append(f"{lab} & {r['games']} & {_w(r)} & {_ci(r)} & 25\\% & "
+                            f"{_pv(z.get('p_' + k)).replace('<', '$<$')} \\\\")
+        delta = ""
+        if z.get("delta_1v3"):
+            delta = (f"\\midrule\n\\multicolumn{{6}}{{l}}{{1v3 difference, {nt} seat minus imitation seat (pts, paired): "
+                     f"{_d(z['delta_1v3'])}}} \\\\\n")
+        (out / "tab_az_vs_bc.tex").write_text(hdr + f"""\\begin{{table}}[t]
+\\centering\\small
+\\resizebox{{\\linewidth}}{{!}}{{%
+\\begin{{tabular}}{{lrccrr}}
+\\toprule
+Match ({H} sims for every player) & Games & Score & 95\\% CI & Parity & $p$ \\\\
+\\midrule
+{chr(10).join(body)}
+{delta}\\bottomrule
+\\end{{tabular}}}}
+\\caption{{Is expert iteration needed beyond imitation and search? The {nt} network against the imitation network, both
+with IS-MCTS at the same budget and belief-guided determinisations. 2v2: the two networks alternate around the table
+and every board is played twice with the seats swapped, so neither side benefits from the turn order; the score is
+{nt}'s share of the decided games (parity 50\\%){_raw2v2(t, nt)}. 1v3: the score is the win rate of the single seat
+against three copies of the other network, rotating seat (parity 25\\%); the two directions use the same boards and seats. $p$: exact two-sided binomial test
+against parity. {azbc_verdict(z, nt)}}}
+\\label{{tab:az-vs-bc}}
+\\end{{table}}
+""", encoding="utf-8")
+        files.append("tab_az_vs_bc.tex")
 
     # ------------------------------------------------------------ humans
     if h.get("games"):

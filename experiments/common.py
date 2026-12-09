@@ -32,6 +32,14 @@ def paired_bootstrap(a, b, iters: int = 10_000, seed: int = 0) -> tuple[float, f
     return float(d.mean()), float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))
 
 
+def binom_test(k: int, n: int, p: float) -> float:
+    """Exact two-sided binomial test: probability, under win rate p, of a result as unlikely as k of n."""
+    if n <= 0:
+        return float("nan")
+    pmf = [math.comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(n + 1)]
+    return float(min(1.0, sum(q for q in pmf if q <= pmf[int(k)] * (1 + 1e-7))))
+
+
 def read_jsonl(path: Path) -> list[dict]:
     if not Path(path).exists():
         return []
