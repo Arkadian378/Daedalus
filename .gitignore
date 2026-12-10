@@ -15,3 +15,4 @@ build/
 .pytest_cache/
 hub_train.log
 .DS_Store
+train/.DS_Store
