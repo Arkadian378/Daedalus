@@ -1,6 +1,9 @@
 """Agent specs used by the paper pipeline (a superset of train.evaluate's).
 
     greedy | random | net:PATH | mcts:PATH:SIMS[:FLAG...]
+    defgreedy[:lam=X][:oracle]            defensive greedy (experiments/baselines.py)
+    ismcts:SIMS[:rollout=D][:oracle][:uniform]   the same IS-MCTS without any network
+                                          (uniform = uniform prior also over the moves)
 
 Flags of ``mcts`` (any order):
     nobelief   uniform determinisation (opponent model off)
@@ -8,6 +11,8 @@ Flags of ``mcts`` (any order):
     oracle     the search knows every opponent's *current* target (upper bound;
                future cards stay hidden)
     gumbel     Gumbel root instead of PUCT
+    joint      exact joint sampling of the opponents' targets instead of the
+               sequential draw of Algorithm 1 (ablation)
 """
 from __future__ import annotations
 
@@ -79,9 +84,24 @@ def parse(spec: str) -> dict:
             d["oracle"] = "oracle" in flags
             d["root"] = "gumbel" if "gumbel" in flags else "puct"
             d["eps"] = 0.1
+            d["joint"] = "joint" in flags
             for f in flags:
                 if f.startswith("eps="):
                     d["eps"] = float(f[4:])
+    elif kind == "ismcts":
+        d["sims"] = int(rest[0]) if rest else 128
+        d["oracle"] = "oracle" in rest[1:]
+        d["hprior"] = "uniform" not in rest[1:]
+        d["rollout"] = 0
+        for f in rest[1:]:
+            if f.startswith("rollout="):
+                d["rollout"] = int(f[8:])
+    elif kind == "defgreedy":
+        d["oracle"] = "oracle" in rest
+        d["lam"] = 0.3
+        for f in rest:
+            if f.startswith("lam="):
+                d["lam"] = float(f[4:])
     return d
 
 
@@ -92,6 +112,13 @@ def make_agent(spec: str, seed: int, device: str = "cpu", max_turns: int = 400):
         return GreedyAgent(seed)
     if d["kind"] == "random":
         return RandomAgent(seed)
+    if d["kind"] == "defgreedy":
+        from .baselines import DefensiveGreedyAgent
+        return DefensiveGreedyAgent(seed, lam=d["lam"], oracle=d["oracle"])
+    if d["kind"] == "ismcts":
+        from .baselines import HeuristicMCTSAgent
+        return HeuristicMCTSAgent(sims=d["sims"], rollout=d["rollout"], oracle=d["oracle"], seed=seed,
+                                  max_turns=max_turns, heuristic_prior=d["hprior"])
     from train.mcts import MCTSAgent, NetAgent
     from train.model import obs_config_from_args
     net, args = load_net(d["path"], device)
@@ -102,9 +129,14 @@ def make_agent(spec: str, seed: int, device: str = "cpu", max_turns: int = 400):
     if d["kind"] == "mcts":
         ag = MCTSAgent(net, sims=d["sims"], obs_config=cfg, seed=seed, belief=d["belief"], belief_eps=d["eps"],
                        device=dev, root=d["root"], max_turns=max_turns)
+        if d["oracle"] and d["joint"]:
+            raise ValueError("oracle and joint cannot be combined (the oracle has no distribution to sample)")
         if d["oracle"]:
             ag.mcts.__class__ = _oracle_mcts_class()
             ag.mcts.belief = True
+        if d["joint"]:
+            from .baselines import joint_mcts_class
+            ag.mcts.__class__ = joint_mcts_class()
         return ag
     raise ValueError(f"unknown agent spec {spec!r}")
 
@@ -112,4 +144,5 @@ def make_agent(spec: str, seed: int, device: str = "cpu", max_turns: int = 400):
 def search_cost(spec: str) -> float:
     """Rough relative cost of one decision (simulations; nets and scripts ~free)."""
     d = parse(spec)
-    return {"mcts": float(d.get("sims", 0)), "net": 0.3}.get(d["kind"], 0.02)
+    return {"mcts": float(d.get("sims", 0)), "ismcts": float(d.get("sims", 0)) * 1.5,
+            "net": 0.3, "defgreedy": 0.1}.get(d["kind"], 0.02)
