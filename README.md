@@ -1,7 +1,7 @@
-<h1 align="center">RAVEN</h1>
+<h1 align="center">Daedalus · RAVEN</h1>
 
 <p align="center">
-  <b>A self-play agent for Ravensburger's <i>Labyrinth</i>, built in the spirit of AlphaGo, AlphaZero and AlphaStar.</b><br>
+  <b>Daedalus, a shifting-maze environment inspired by the board game <i>Labyrinth</i>, and RAVEN, a self-play agent built in the spirit of AlphaGo, AlphaZero and AlphaStar.</b><br>
   A multi-agent POMDP environment, a search-based agent, and a web app to play it, watch it and train it.
 </p>
 
@@ -11,6 +11,7 @@
 </p>
 
 ---
+[![Paper](https://img.shields.io/badge/paper-arXiv%20(soon)-b31b1b)](paper/)
 [![Hugging Face model](https://img.shields.io/badge/%F0%9F%A4%97%20Model-Gab378%2Fraven-yellow)](https://huggingface.co/Gab378/raven)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -36,11 +37,9 @@ The game is a good testbed for multi-agent RL:
 
 This repository contains:
 
-1. **`labyrinth/`**: a rules engine and an RL environment, generic enough for full or partial observability.
+1. **`labyrinth/`**: **Daedalus**, a rules engine and an RL environment, generic enough for full or partial observability.
 2. **`train/`**: an AlphaGo-style pipeline. Behaviour cloning comes first, then PPO self-play with a league, then AlphaZero with information-set MCTS and an opponent model.
 3. **A web app**: play against RAVEN at the table, replay any recorded game, and start, stop and watch training runs, all from one menu.
-
-Results and experiments are described in the paper (`paper/`).
 
 ---
 
@@ -88,7 +87,7 @@ python examples/watch_live.py                                         # live vie
 
 ### Rules engine: `labyrinth/core.py`
 
-`GameState` implements the boxed game exactly. It has the fixed and movable tiles, the 24 treasures, insertion with pawns wrapping around the edge, the ban on undoing the previous push, collection on stopping (not on passing), and the return home. Where the code differs from the box, [`RULES.md`](RULES.md) says so.
+`GameState` implements the rules of the board game. It has the fixed and movable tiles, the 24 treasures, insertion with pawns wrapping around the edge, the ban on undoing the previous push, collection on stopping (not on passing), and the return home. The few deliberate differences are listed in [`RULES.md`](RULES.md).
 
 It does not depend on any RL library and supports `clone()` for search. `determinize(player, rng)` samples a full state consistent with what `player` knows: their own current card and the cards already collected. Opponents' targets can be drawn from an opponent model instead of uniformly.
 
@@ -115,6 +114,7 @@ while True:
 | **Actions**       | `Discrete(97)` with a legality mask. `0–47` push the spare (`slot*4 + rotation`); `48–96` move the pawn (`48 + row*7 + col`).                                                                                                                                                                                      |
 | **Observations**  | `{"planes", "vector", "action_mask"}`, always **ego-centric**: the observer is seat 0 and the opponents follow in turn order. The planes cover the board, treasures, pawns, homes, reachability, and the recent _trail_ of each opponent, which is the public evidence of what they are chasing.                   |
 | **Observability** | `"partial"` follows the official rules: you only see your own card. `"full"` shows every target, for teachers and oracles. `view_radius=k` adds fog of war around your own pawn. The tensor layout is the same in every regime, so a full-information teacher can be distilled into a partial-information student. |
+| **Variants**      | `num_players` (2–4) and `cards_per_player` change the task: for example 2 players × 12 cards, 3 × 8, or a short game with 3 cards each.                                                                                                                                                                            |
 | **Rewards**       | Zero-sum terminal reward (+1 for the winner, −1/(N−1) for everyone else), plus optional treasure bonuses and potential-based shaping. Truncated games are ranked by progress.                                                                                                                                      |
 | **Wrappers**      | PettingZoo AEC, and Gymnasium for a single agent against fixed opponents (`labyrinth/wrappers.py`).                                                                                                                                                                                                                |
 
@@ -167,7 +167,15 @@ python -m train.gate --new runs/az_ft/latest.pt --old runs/az/latest.pt
 python -m train.evaluate --agent mcts:runs/az/latest.pt:128 --opponent greedy --games 200
 ```
 
-Agent specs used across the tools: `greedy`, `random`, `net:PATH` (the network alone) and `mcts:PATH[:SIMS]` (the network plus search).
+Agent specs used across the tools:
+
+| Spec | Agent |
+| --- | --- |
+| `random` | uniformly random legal action |
+| `greedy` | tries every insertion and walks as close as possible to its target |
+| `net:PATH` | the network alone (argmax of the policy) |
+| `mcts:PATH[:SIMS]` | the network plus search, with belief-guided determinisation |
+| `mcts:PATH:SIMS:nobelief` | the same search with opponents' targets sampled uniformly |
 
 [`EXPERIMENTS.md`](EXPERIMENTS.md) has the full experiment plan with timings.
 
@@ -192,18 +200,21 @@ train/
   selfplay_ppo.py       PPO self-play with a PFSP league
   alphazero.py          AlphaZero self-play training
   evaluate.py, gate.py  evaluation and new-vs-old gating
-scripts/                environment statistics and LaTeX tables for the paper
 examples/               watch_live.py, replay_game.py, record_gif.py
 tests/                  rules, observations, search, replays
-paper/                  the paper (LaTeX)
 ```
 
----
+## Citation
 
-## Paper
-
-The environment, the agent and the experiments are described in `paper/main.tex`. Build it with `latexmk -pdf main.tex`. The tables come from `scripts/env_stats.py` and `scripts/training_to_tex.py`.
+```bibtex
+@misc{daedalus2026,
+  title  = {Daedalus: A Shifting-Maze Benchmark for Multi-Player Search and Opponent Modelling},
+  author = {Gabriele Ottiglio},
+  year   = {2026},
+  note   = {arXiv:TODO}
+}
+```
 
 ## Acknowledgements
 
-_Labyrinth_ is a game by Max J. Kobbert, published by Ravensburger. This is an independent research project and is not affiliated with Ravensburger. The method builds on AlphaGo, AlphaZero and AlphaStar (DeepMind), information-set MCTS (Cowling et al., 2012) and Gumbel AlphaZero (Danihelka et al., 2022).
+This is an independent research project inspired by the board game _Labyrinth_ by Max J. Kobbert. It is not affiliated with, endorsed by or sponsored by Ravensburger, whose trademarks are acknowledged; no official artwork or rule text is used. The method builds on AlphaGo, AlphaZero and AlphaStar (DeepMind), information-set MCTS (Cowling et al., 2012) and Gumbel AlphaZero (Danihelka et al., 2022).
